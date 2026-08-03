@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useSettings } from '../hooks/useSettings';
-import { Folder, FileType, Type, Palette, Bell, ZapOff, Trash2, ArrowLeft, Download, Volume2, Info, ExternalLink } from 'lucide-react';
+import {
+  Folder, FileType, Type, Palette, Bell, ZapOff, Trash2, ArrowLeft,
+  Download, Volume2, Info, ExternalLink, Globe, Minus, Film, ChevronDown, ChevronRight,
+} from 'lucide-react';
 import { clearLibrary } from '../../shared/storage';
 
 interface SettingsViewProps {
@@ -11,6 +14,10 @@ interface SettingsViewProps {
 export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast }) => {
   const { settings, updateSettings, loading } = useSettings();
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [blacklistInput, setBlacklistInput] = useState('');
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(
+    new Set(['save', 'naming', 'appearance', 'feedback', 'advanced'])
+  );
 
   if (loading) {
     return <div className="p-6 text-center text-xs text-gray-500">Loading settings...</div>;
@@ -28,8 +35,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast 
     }
   };
 
+  const addBlacklistDomain = () => {
+    const domain = blacklistInput.trim().toLowerCase();
+    if (domain && !settings.domainBlacklist.includes(domain)) {
+      updateSettings({ domainBlacklist: [...settings.domainBlacklist, domain] });
+      setBlacklistInput('');
+    }
+  };
+
+  const removeBlacklistDomain = (domain: string) => {
+    updateSettings({ domainBlacklist: settings.domainBlacklist.filter((d) => d !== domain) });
+  };
+
+  const toggleSection = (id: string) => {
+    setExpandedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const Section = ({ id, title, icon: Icon, children }: { id: string; title: string; icon: any; children: React.ReactNode }) => {
+    const expanded = expandedSections.has(id);
+    return (
+      <div className="bg-surface border border-border rounded-lg overflow-hidden">
+        <button
+          onClick={() => toggleSection(id)}
+          className="w-full flex items-center justify-between p-3 text-gray-200 font-semibold text-xs hover:bg-surface-raised/50 transition-colors"
+        >
+          <div className="flex items-center gap-2">
+            <Icon className="w-4 h-4 text-accent" />
+            <span>{title}</span>
+          </div>
+          {expanded ? <ChevronDown className="w-3.5 h-3.5 text-gray-500" /> : <ChevronRight className="w-3.5 h-3.5 text-gray-500" />}
+        </button>
+        {expanded && <div className="px-3 pb-3 flex flex-col gap-3">{children}</div>}
+      </div>
+    );
+  };
+
   return (
-    <div className="flex flex-col h-full bg-background overflow-y-auto p-4 gap-4">
+    <div className="flex flex-col h-full bg-background overflow-y-auto p-4 gap-3">
+      {/* Header */}
       <div className="flex items-center justify-between border-b border-border pb-3 shrink-0">
         <div className="flex items-center gap-2">
           <button onClick={onBack} className="p-1 text-gray-400 hover:text-gray-100 hover:bg-surface-raised rounded">
@@ -39,17 +86,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast 
         </div>
       </div>
 
-      <div className="flex flex-col gap-3.5 text-xs">
-        <div className="flex flex-col gap-2 p-3 bg-surface border border-border rounded-lg">
-          <div className="flex items-center gap-2 text-gray-200 font-semibold">
-            <Download className="w-4 h-4 text-accent" />
-            <span>Save Location Prompt</span>
-          </div>
-          <p className="text-[11px] text-gray-400 leading-normal">
-            Choose whether images save instantly to your default folder or prompt for location every time.
-          </p>
-
-          <div className="grid grid-cols-2 gap-2 mt-1">
+      <div className="flex flex-col gap-3 text-xs">
+        {/* Save Location */}
+        <Section id="save" title="Save Location" icon={Download}>
+          <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => updateSettings({ saveAsMode: 'default' })}
               className={`py-2 px-2.5 rounded border text-left font-semibold text-[11px] flex flex-col gap-0.5 transition-all ${
@@ -61,7 +101,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast 
               <span>{'\u26A1'} Default Location</span>
               <span className="text-[10px] font-normal text-gray-400">Instant background save</span>
             </button>
-
             <button
               onClick={() => updateSettings({ saveAsMode: 'ask' })}
               className={`py-2 px-2.5 rounded border text-left font-semibold text-[11px] flex flex-col gap-0.5 transition-all ${
@@ -75,33 +114,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast 
             </button>
           </div>
 
-          <div className="mt-1.5 p-2.5 bg-blue-950/30 border border-blue-500/30 rounded flex flex-col gap-1.5 text-[11px] text-blue-200">
-            <div className="flex items-center gap-1.5 font-semibold text-blue-300">
-              <Info className="w-4 h-4 text-blue-400 shrink-0" />
-              <span>Chrome Download Prompt Setting</span>
-            </div>
-            <p className="text-[10.5px] text-gray-300 leading-normal">
-              Chrome has a master setting <code className="font-mono bg-blue-900/50 px-1 py-0.5 rounded text-blue-200">"Ask where to save each file before downloading"</code>. When enabled in Chrome, it forces a dialog for all downloads.
-            </p>
-            <button
-              onClick={handleOpenChromeSettings}
-              className="mt-0.5 px-3 py-1.5 bg-blue-900/60 hover:bg-blue-800 border border-blue-400/40 rounded text-white font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Open Chrome Download Settings</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1.5 p-3 bg-surface border border-border rounded-lg">
-          <div className="flex items-center gap-2 text-gray-200 font-semibold">
-            <Folder className="w-4 h-4 text-accent" />
-            <span>Download Subfolder</span>
-          </div>
-          <p className="text-[11px] text-gray-400">
-            Saves images inside a subfolder under your Downloads directory.
-          </p>
-          <div className="flex items-center gap-2 mt-1">
+          <div className="flex items-center gap-2">
             <span className="font-mono text-gray-500 text-[11px]">Downloads/</span>
             <input
               type="text"
@@ -111,17 +124,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast 
               className="flex-1 bg-surface-raised border border-border rounded px-2.5 py-1 text-gray-200 font-mono focus:outline-none focus:border-accent"
             />
           </div>
-        </div>
 
-        <div className="flex flex-col gap-1.5 p-3 bg-surface border border-border rounded-lg">
-          <div className="flex items-center gap-2 text-gray-200 font-semibold">
-            <FileType className="w-4 h-4 text-accent" />
-            <span>Format Preferred Extension</span>
+          <div className="p-2.5 bg-blue-950/30 border border-blue-500/30 rounded flex flex-col gap-1.5 text-[11px] text-blue-200">
+            <div className="flex items-center gap-1.5 font-semibold text-blue-300">
+              <Info className="w-4 h-4 text-blue-400 shrink-0" />
+              <span>Chrome Download Prompt</span>
+            </div>
+            <button
+              onClick={handleOpenChromeSettings}
+              className="px-3 py-1.5 bg-blue-900/60 hover:bg-blue-800 border border-blue-400/40 rounded text-white font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Open Chrome Download Settings</span>
+            </button>
           </div>
-          <p className="text-[11px] text-gray-400">
-            Sets the target extension preference when saving images.
-          </p>
-          <div className="grid grid-cols-3 gap-2 mt-1">
+        </Section>
+
+        {/* Naming */}
+        <Section id="naming" title="Naming & Format" icon={Type}>
+          <div className="grid grid-cols-3 gap-2">
             {(['keep', 'png', 'jpg'] as const).map((fmt) => (
               <button
                 key={fmt}
@@ -136,111 +157,185 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast 
               </button>
             ))}
           </div>
-        </div>
 
-        <div className="flex items-center justify-between p-3 bg-surface border border-border rounded-lg">
-          <div className="flex flex-col gap-0.5 max-w-[240px]">
-            <div className="flex items-center gap-2 text-gray-200 font-semibold">
-              <Type className="w-4 h-4 text-accent" />
-              <span>Include Alt-Text in Filename</span>
+          <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-0.5 max-w-[240px]">
+              <span className="text-gray-200 font-semibold">Include Alt-Text in Filename</span>
+              <p className="text-[11px] text-gray-400">Prepend image alt text as a filename slug.</p>
             </div>
-            <p className="text-[11px] text-gray-400">
-              Prepends image alt text as a filename slug.
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            checked={settings.includeAltInFilename}
-            onChange={(e) => updateSettings({ includeAltInFilename: e.target.checked })}
-            className="w-4 h-4 accent-accent cursor-pointer"
-          />
-        </div>
-
-        <div className="flex items-center justify-between p-3 bg-surface border border-border rounded-lg">
-          <div className="flex flex-col gap-0.5 max-w-[240px]">
-            <div className="flex items-center gap-2 text-gray-200 font-semibold">
-              <Volume2 className="w-4 h-4 text-accent" />
-              <span>Yoink Audio Feedback</span>
-            </div>
-            <p className="text-[11px] text-gray-400">Plays a subtle audio pop chime on save.</p>
-          </div>
-          <input
-            type="checkbox"
-            checked={settings.playSoundEffect ?? true}
-            onChange={(e) => updateSettings({ playSoundEffect: e.target.checked })}
-            className="w-4 h-4 accent-accent cursor-pointer"
-          />
-        </div>
-
-        <div className="flex items-center justify-between p-3 bg-surface border border-border rounded-lg">
-          <div className="flex flex-col gap-0.5">
-            <div className="flex items-center gap-2 text-gray-200 font-semibold">
-              <Palette className="w-4 h-4 text-accent" />
-              <span>Hover Highlight Color</span>
-            </div>
-            <p className="text-[11px] text-gray-400">Border tint color when hovering images.</p>
-          </div>
-          <div className="flex items-center gap-2">
             <input
-              type="color"
-              value={settings.highlightColor}
-              onChange={(e) => updateSettings({ highlightColor: e.target.value })}
-              className="w-7 h-7 bg-transparent border-0 cursor-pointer rounded"
+              type="checkbox"
+              checked={settings.includeAltInFilename}
+              onChange={(e) => updateSettings({ includeAltInFilename: e.target.checked })}
+              className="w-4 h-4 accent-accent cursor-pointer"
             />
-            <span className="font-mono text-[11px] text-gray-400 uppercase">{settings.highlightColor}</span>
           </div>
-        </div>
+        </Section>
 
-        <div className="flex items-center justify-between p-3 bg-surface border border-border rounded-lg">
-          <div className="flex flex-col gap-0.5">
-            <div className="flex items-center gap-2 text-gray-200 font-semibold">
-              <Bell className="w-4 h-4 text-accent" />
-              <span>On-Page Download Toasts</span>
+        {/* Appearance */}
+        <Section id="appearance" title="Appearance" icon={Palette}>
+          <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-gray-200 font-semibold">Hover Highlight Color</span>
+              <p className="text-[11px] text-gray-400">Border tint color when hovering images.</p>
             </div>
-            <p className="text-[11px] text-gray-400">Shows brief confirmation toast on screen.</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={settings.highlightColor}
+                onChange={(e) => updateSettings({ highlightColor: e.target.value })}
+                className="w-7 h-7 bg-transparent border-0 cursor-pointer rounded"
+              />
+              <span className="font-mono text-[11px] text-gray-400 uppercase">{settings.highlightColor}</span>
+            </div>
           </div>
-          <input
-            type="checkbox"
-            checked={settings.showNotifications}
-            onChange={(e) => updateSettings({ showNotifications: e.target.checked })}
-            className="w-4 h-4 accent-accent cursor-pointer"
-          />
-        </div>
 
-        <div className="flex flex-col gap-1.5 p-3 bg-surface border border-border rounded-lg">
-          <div className="flex items-center gap-2 text-gray-200 font-semibold">
-            <ZapOff className="w-4 h-4 text-accent" />
-            <span>Auto-Deactivate Threshold</span>
+          <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-gray-200 font-semibold">Preferred Video Format</span>
+              <p className="text-[11px] text-gray-400">Default format when downloading videos.</p>
+            </div>
+            <div className="flex items-center gap-1">
+              {(['mp4', 'webm'] as const).map((fmt) => (
+                <button
+                  key={fmt}
+                  onClick={() => updateSettings({ preferredVideoFormat: fmt })}
+                  className={`px-3 py-1 rounded border text-[11px] font-mono font-semibold uppercase transition-all ${
+                    settings.preferredVideoFormat === fmt
+                      ? 'bg-accent/20 border-accent text-accent'
+                      : 'bg-surface-raised border-border text-gray-400 hover:border-gray-500'
+                  }`}
+                >
+                  {fmt}
+                </button>
+              ))}
+            </div>
           </div>
-          <p className="text-[11px] text-gray-400">
-            Automatically turns off Yoink mode after N downloads (0 = off).
-          </p>
-          <div className="flex items-center gap-2 mt-1">
+        </Section>
+
+        {/* Feedback */}
+        <Section id="feedback" title="Feedback" icon={Bell}>
+          <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-0.5 max-w-[240px]">
+              <div className="flex items-center gap-2 text-gray-200 font-semibold">
+                <Volume2 className="w-4 h-4 text-accent" />
+                <span>Audio Feedback</span>
+              </div>
+              <p className="text-[11px] text-gray-400">Plays a subtle audio pop chime on save.</p>
+            </div>
             <input
-              type="number"
-              min="0"
-              max="100"
-              value={settings.autoDeactivateAfter ?? 0}
-              onChange={(e) => {
-                const val = parseInt(e.target.value, 10);
-                updateSettings({ autoDeactivateAfter: isNaN(val) || val <= 0 ? null : val });
-              }}
-              className="w-20 bg-surface-raised border border-border rounded px-2.5 py-1 text-gray-200 font-mono text-center focus:outline-none focus:border-accent"
+              type="checkbox"
+              checked={settings.playSoundEffect ?? true}
+              onChange={(e) => updateSettings({ playSoundEffect: e.target.checked })}
+              className="w-4 h-4 accent-accent cursor-pointer"
             />
-            <span className="text-gray-400 text-[11px]">downloads</span>
           </div>
-        </div>
 
-        <div className="flex flex-col gap-2 p-3 bg-surface border border-destructive/30 rounded-lg mt-1 mb-2">
-          <div className="flex items-center gap-2 text-destructive font-semibold">
+          <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-0.5 max-w-[240px]">
+              <span className="text-gray-200 font-semibold">On-Page Download Toasts</span>
+              <p className="text-[11px] text-gray-400">Shows brief confirmation toast on screen.</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.showNotifications}
+              onChange={(e) => updateSettings({ showNotifications: e.target.checked })}
+              className="w-4 h-4 accent-accent cursor-pointer"
+            />
+          </div>
+        </Section>
+
+        {/* Advanced */}
+        <Section id="advanced" title="Advanced" icon={Globe}>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-gray-200 font-semibold">Auto-Deactivate Threshold</span>
+            <p className="text-[11px] text-gray-400">Automatically turns off after N downloads (0 = off).</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={settings.autoDeactivateAfter ?? 0}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  updateSettings({ autoDeactivateAfter: isNaN(val) || val <= 0 ? null : val });
+                }}
+                className="w-20 bg-surface-raised border border-border rounded px-2.5 py-1 text-gray-200 font-mono text-center focus:outline-none focus:border-accent"
+              />
+              <span className="text-gray-400 text-[11px]">downloads</span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-gray-200 font-semibold">Minimum File Size</span>
+            <p className="text-[11px] text-gray-400">Skip images smaller than this (KB). 0 = no minimum.</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min="0"
+                max="10000"
+                value={settings.minFileSize}
+                onChange={(e) => updateSettings({ minFileSize: parseInt(e.target.value, 10) || 0 })}
+                className="w-20 bg-surface-raised border border-border rounded px-2.5 py-1 text-gray-200 font-mono text-center focus:outline-none focus:border-accent"
+              />
+              <span className="text-gray-400 text-[11px]">KB</span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-2 text-gray-200 font-semibold">
+              <Globe className="w-4 h-4 text-accent" />
+              <span>Domain Blacklist</span>
+            </div>
+            <p className="text-[11px] text-gray-400">Domains where Yoink won't download from.</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={blacklistInput}
+                onChange={(e) => setBlacklistInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && addBlacklistDomain()}
+                placeholder="example.com"
+                className="flex-1 bg-surface-raised border border-border rounded px-2.5 py-1 text-gray-200 font-mono focus:outline-none focus:border-accent"
+              />
+              <button
+                onClick={addBlacklistDomain}
+                className="px-3 py-1 bg-accent/20 border border-accent/40 text-accent rounded text-[11px] font-semibold hover:bg-accent/30 transition-colors"
+              >
+                Add
+              </button>
+            </div>
+            {settings.domainBlacklist.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-1">
+                {settings.domainBlacklist.map((domain) => (
+                  <span
+                    key={domain}
+                    className="flex items-center gap-1 px-2 py-0.5 bg-surface-raised border border-border rounded text-[11px] text-gray-300"
+                  >
+                    {domain}
+                    <button
+                      onClick={() => removeBlacklistDomain(domain)}
+                      className="text-gray-500 hover:text-destructive ml-0.5"
+                    >
+                      x
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </Section>
+
+        {/* Danger Zone */}
+        <div className="bg-surface border border-destructive/30 rounded-lg p-3 mt-1 mb-3">
+          <div className="flex items-center gap-2 text-destructive font-semibold text-xs mb-1">
             <Trash2 className="w-4 h-4" />
             <span>Clear Library History</span>
           </div>
-          <p className="text-[11px] text-gray-400">
-            Wipes all saved download records from local extension storage. (Files on disk will remain untouched).
+          <p className="text-[11px] text-gray-400 mb-2">
+            Wipes all saved records. Files on disk remain untouched.
           </p>
           {confirmingClear ? (
-            <div className="flex items-center gap-2 mt-1">
+            <div className="flex items-center gap-2">
               <button
                 onClick={handleClearHistory}
                 className="flex-1 py-1.5 bg-destructive hover:bg-destructive/90 text-white font-semibold rounded text-center text-xs"
@@ -257,7 +352,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast 
           ) : (
             <button
               onClick={() => setConfirmingClear(true)}
-              className="mt-1 py-1.5 border border-destructive/50 text-destructive hover:bg-destructive/10 rounded font-semibold text-center text-xs"
+              className="w-full py-1.5 border border-destructive/50 text-destructive hover:bg-destructive/10 rounded font-semibold text-center text-xs"
             >
               Clear Storage History
             </button>

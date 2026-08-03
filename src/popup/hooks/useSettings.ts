@@ -9,6 +9,9 @@ interface Settings {
   showNotifications: boolean;
   playSoundEffect: boolean;
   autoDeactivateAfter: number | null;
+  domainBlacklist: string[];
+  minFileSize: number;
+  preferredVideoFormat: 'mp4' | 'webm';
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -20,6 +23,9 @@ const DEFAULT_SETTINGS: Settings = {
   showNotifications: true,
   playSoundEffect: true,
   autoDeactivateAfter: null,
+  domainBlacklist: [],
+  minFileSize: 0,
+  preferredVideoFormat: 'mp4',
 };
 
 export function useSettings() {
