@@ -1,4 +1,5 @@
 import { DetectedImage } from '../utils/imageDetect';
+import { THEME_TOKENS } from '../shared/themeTokens';
 
 let overlayEl: HTMLDivElement | null = null;
 let labelEl: HTMLDivElement | null = null;
@@ -34,9 +35,9 @@ export function initOverlay(): void {
       position: absolute;
       pointer-events: none;
       z-index: 2147483645;
-      border: 2px solid #22c55e;
-      background-color: rgba(34, 197, 94, 0.1);
-      box-shadow: 0 0 20px rgba(34, 197, 94, 0.3), inset 0 0 15px rgba(34, 197, 94, 0.12);
+      border: 2px solid ${THEME_TOKENS.accent};
+      background-color: ${THEME_TOKENS.accentMuted};
+      box-shadow: 0 0 20px ${THEME_TOKENS.accentGlow}, inset 0 0 15px rgba(220, 38, 38, 0.15);
       border-radius: 6px;
       transition: top 90ms cubic-bezier(0.16, 1, 0.3, 1),
                   left 90ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -55,9 +56,9 @@ export function initOverlay(): void {
       position: absolute;
       top: 8px;
       right: 8px;
-      background: rgba(26, 26, 26, 0.9);
-      color: #22c55e;
-      border: 1px solid #22c55e;
+      background: ${THEME_TOKENS.surfaceOverlay};
+      color: ${THEME_TOKENS.accent};
+      border: 1px solid ${THEME_TOKENS.accent};
       width: 24px;
       height: 24px;
       border-radius: 6px;
@@ -69,11 +70,7 @@ export function initOverlay(): void {
       user-select: none;
     `;
     labelEl.innerHTML = `
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-        <polyline points="7 10 12 15 17 10"></polyline>
-        <line x1="12" y1="15" x2="12" y2="3"></line>
-      </svg>
+      <img src="${chrome.runtime.getURL('yoink-logo-transparent-bg.png')}" style="width: 14px; height: 14px; object-fit: contain;" />
     `;
     overlayEl.appendChild(labelEl);
 
@@ -81,7 +78,7 @@ export function initOverlay(): void {
   }
 }
 
-export function updateOverlay(detected: DetectedImage | null, highlightColor = '#22c55e'): void {
+export function updateOverlay(detected: DetectedImage | null, highlightColor = THEME_TOKENS.accent): void {
   initOverlay();
 
   if (!overlayEl || !detected) {
@@ -127,7 +124,7 @@ export function hideOverlay(): void {
   activeTarget = null;
 }
 
-export function triggerPulse(highlightColor = '#22c55e', enableSound = true): void {
+export function triggerPulse(highlightColor = THEME_TOKENS.accent, enableSound = true): void {
   if (enableSound) {
     playYoinkSound();
   }
@@ -165,7 +162,7 @@ export function showToast(
   }
 
   const toast = document.createElement('div');
-  const borderColor = type === 'error' ? '#ef4444' : type === 'info' ? '#3b82f6' : '#22c55e';
+  const borderColor = type === 'error' ? THEME_TOKENS.destructive : type === 'info' ? THEME_TOKENS.info : THEME_TOKENS.accent;
   const icon = type === 'error' ? '\u274C' : type === 'info' ? '\u2139\uFE0F' : '\u26A1';
 
   toast.style.cssText = `
@@ -173,15 +170,15 @@ export function showToast(
     align-items: center;
     gap: 12px;
     padding: 10px 14px;
-    background: #1a1a1a;
+    background: ${THEME_TOKENS.surface};
     border-left: 3px solid ${borderColor};
-    border-top: 1px solid #2e2e2e;
-    border-right: 1px solid #2e2e2e;
-    border-bottom: 1px solid #2e2e2e;
+    border-top: 1px solid ${THEME_TOKENS.border};
+    border-right: 1px solid ${THEME_TOKENS.border};
+    border-bottom: 1px solid ${THEME_TOKENS.border};
     border-radius: 8px;
     box-shadow: 0 10px 25px -5px rgba(0,0,0,0.7), 0 0 15px ${borderColor}25;
     font-family: Inter, sans-serif;
-    color: #f0f0f0;
+    color: ${THEME_TOKENS.textPrimary};
     min-width: 260px;
     max-width: 340px;
     opacity: 0;
@@ -192,7 +189,7 @@ export function showToast(
   let imgHTML = '';
   if (imgUrl && type === 'success') {
     imgHTML = `
-      <div style="width: 32px; height: 32px; border-radius: 4px; overflow: hidden; background: #242424; flex-shrink: 0; border: 1px solid #2e2e2e;">
+      <div style="width: 32px; height: 32px; border-radius: 4px; overflow: hidden; background: ${THEME_TOKENS.surfaceRaised}; flex-shrink: 0; border: 1px solid ${THEME_TOKENS.border};">
         <img src="${escapeHtml(imgUrl)}" style="width: 100%; height: 100%; object-fit: cover;" />
       </div>
     `;
