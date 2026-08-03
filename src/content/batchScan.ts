@@ -4,14 +4,27 @@ export function scanPageForMedia(): ScannedMedia[] {
   const media: ScannedMedia[] = [];
   const seen = new Set<string>();
 
-  function addMedia(url: string | null | undefined, type: ScannedMedia['type'], source: ScannedMedia['source'], element?: Element) {
-    if (!url || url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('javascript:')) return;
-    if (seen.has(url)) return;
+  function resolveUrl(url: string): string | null {
+    if (!url || url.startsWith('javascript:')) return null;
+    if (url.startsWith('data:') || url.startsWith('blob:')) return url;
+    try {
+      return new URL(url, document.baseURI || window.location.href).href;
+    } catch {
+      return null;
+    }
+  }
 
-    const cleanUrl = url.split('?')[0];
-    if (seen.has(cleanUrl)) return;
-    seen.add(url);
-    seen.add(cleanUrl);
+  function addMedia(
+    rawUrl: string | null | undefined,
+    type: ScannedMedia['type'],
+    source: ScannedMedia['source'],
+    element?: Element
+  ) {
+    if (!rawUrl) return;
+    const absUrl = resolveUrl(rawUrl);
+    if (!absUrl) return;
+    if (seen.has(absUrl)) return;
+    seen.add(absUrl);
 
     let width: number | null = null;
     let height: number | null = null;
@@ -19,33 +32,35 @@ export function scanPageForMedia(): ScannedMedia[] {
 
     if (element) {
       if (element instanceof HTMLImageElement) {
-        width = element.naturalWidth || element.width;
-        height = element.naturalHeight || element.height;
+        width = element.naturalWidth || element.width || null;
+        height = element.naturalHeight || element.height || null;
         alt = element.alt || null;
       } else if (element instanceof HTMLVideoElement) {
-        width = element.videoWidth || element.width;
-        height = element.videoHeight || element.height;
+        width = element.videoWidth || element.width || null;
+        height = element.videoHeight || element.height || null;
       } else {
         const rect = element.getBoundingClientRect();
-        width = Math.round(rect.width);
-        height = Math.round(rect.height);
+        if (rect.width > 0 && rect.height > 0) {
+          width = Math.round(rect.width);
+          height = Math.round(rect.height);
+        }
       }
     }
 
-    media.push({ url, alt, width, height, type, source });
+    media.push({ url: absUrl, alt, width, height, type, source });
   }
 
   // Phase 1: Direct img elements
   document.querySelectorAll('img').forEach((img) => {
     const htmlImg = img as HTMLImageElement;
-    if (htmlImg.src && htmlImg.naturalWidth >= 16 && htmlImg.naturalHeight >= 16) {
+    if (htmlImg.src) {
       addMedia(htmlImg.src, 'image', 'img', img);
     }
     if (htmlImg.srcset) {
       htmlImg.srcset.split(',').forEach((entry: string) => {
-        const url = entry.trim().split(/\s+/)[0];
-        if (url && parseInt(entry.trim().split(/\s+/)[1]) >= 100) {
-          addMedia(url, 'image', 'img', img);
+        const parts = entry.trim().split(/\s+/);
+        if (parts[0]) {
+          addMedia(parts[0], 'image', 'img', img);
         }
       });
     }
@@ -56,13 +71,15 @@ export function scanPageForMedia(): ScannedMedia[] {
     const srcset = (source as HTMLSourceElement).srcset;
     if (srcset) {
       srcset.split(',').forEach((entry: string) => {
-        const url = entry.trim().split(/\s+/)[0];
-        addMedia(url, 'image', 'picture');
+        const parts = entry.trim().split(/\s+/);
+        if (parts[0]) {
+          addMedia(parts[0], 'image', 'picture');
+        }
       });
     }
   });
 
-  // Phase 3: video elements
+  // Phase 3: video & source elements
   document.querySelectorAll('video').forEach((video) => {
     if (video.src) addMedia(video.src, 'video', 'video', video);
     if (video.currentSrc && video.currentSrc !== video.src) {
@@ -83,7 +100,7 @@ export function scanPageForMedia(): ScannedMedia[] {
         const url = match[1];
         if (url && !url.startsWith('data:') && !url.startsWith('blob:')) {
           const rect = el.getBoundingClientRect();
-          if (rect.width >= 32 && rect.height >= 32) {
+          if (rect.width >= 16 && rect.height >= 16) {
             addMedia(url, 'image', 'bg', el);
           }
         }
@@ -104,13 +121,23 @@ export function scanPageForMedia(): ScannedMedia[] {
   // Phase 6: SVG elements
   document.querySelectorAll('svg').forEach((svg) => {
     const rect = svg.getBoundingClientRect();
-    if (rect.width >= 16 && rect.height >= 16) {
+    if (rect.width >= 24 && rect.height >= 24) {
       try {
         const serializer = new XMLSerializer();
         const svgString = serializer.serializeToString(svg);
-        const dataUrl = 'data:image/svg+xml;base64,' + btoa(svgString);
+        const dataUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgString)));
         addMedia(dataUrl, 'image', 'svg', svg);
       } catch {}
+    }
+  });
+
+  // Phase 7: Media links (e.g. <a href="photo.png">)
+  const mediaLinkRegex = /\.(jpg|jpeg|png|gif|webp|svg|avif|bmp|ico|mp4|webm|ogv|mov|m4v)(\?|$)/i;
+  document.querySelectorAll('a[href]').forEach((link) => {
+    const href = (link as HTMLAnchorElement).href;
+    if (href && mediaLinkRegex.test(href)) {
+      const isVideo = /\.(mp4|webm|ogv|mov|m4v)(\?|$)/i.test(href);
+      addMedia(href, isVideo ? 'video' : 'image', 'img');
     }
   });
 

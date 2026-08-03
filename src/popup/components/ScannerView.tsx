@@ -11,7 +11,7 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ onShowToast }) => {
   const [media, setMedia] = useState<ScannedMedia[]>([]);
   const [loading, setLoading] = useState(false);
   const [scanned, setScanned] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectedUrls, setSelectedUrls] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<'all' | 'image' | 'video'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [downloading, setDownloading] = useState(false);
@@ -19,28 +19,22 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ onShowToast }) => {
   const scanPage = async () => {
     setLoading(true);
     setScanned(false);
-    setSelectedIds(new Set());
+    setSelectedUrls(new Set());
 
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      const tab = tabs[0];
-      if (!tab?.id) {
+    chrome.runtime.sendMessage({ type: 'SCAN_PAGE' }, (response) => {
+      if (chrome.runtime.lastError) {
         setLoading(false);
+        onShowToast('Failed to scan page');
         return;
       }
 
-      chrome.tabs.sendMessage(tab.id, { type: 'SCAN_PAGE' }, (response) => {
-        if (chrome.runtime.lastError) {
-          setLoading(false);
-          onShowToast('Failed to scan page');
-          return;
-        }
-
-        if (response?.media) {
-          setMedia(response.media);
-        }
-        setScanned(true);
-        setLoading(false);
-      });
+      if (response?.media && Array.isArray(response.media)) {
+        setMedia(response.media);
+      } else {
+        setMedia([]);
+      }
+      setScanned(true);
+      setLoading(false);
     });
   };
 
@@ -52,7 +46,8 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ onShowToast }) => {
     if (filter !== 'all' && m.type !== filter) return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
-      if (m.url.toLowerCase().includes(q) || (m.alt && m.alt.toLowerCase().includes(q))) return false;
+      const match = m.url.toLowerCase().includes(q) || (m.alt && m.alt.toLowerCase().includes(q));
+      if (!match) return false;
     }
     return true;
   });
@@ -60,57 +55,62 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ onShowToast }) => {
   const images = media.filter((m) => m.type === 'image');
   const videos = media.filter((m) => m.type === 'video');
 
-  const toggleSelect = (idx: number) => {
-    setSelectedIds((prev) => {
+  const toggleSelect = (url: string) => {
+    setSelectedUrls((prev) => {
       const next = new Set(prev);
-      if (next.has(idx)) next.delete(idx);
-      else next.add(idx);
+      if (next.has(url)) next.delete(url);
+      else next.add(url);
       return next;
     });
   };
 
   const selectAll = () => {
-    if (selectedIds.size === filtered.length) {
-      setSelectedIds(new Set());
+    const allFilteredUrls = filtered.map((m) => m.url);
+    const areAllSelected = allFilteredUrls.length > 0 && allFilteredUrls.every((u) => selectedUrls.has(u));
+
+    if (areAllSelected) {
+      setSelectedUrls(new Set());
     } else {
-      setSelectedIds(new Set(filtered.map((_, i) => i)));
+      setSelectedUrls(new Set(allFilteredUrls));
     }
   };
 
   const downloadSelected = async () => {
-    if (selectedIds.size === 0) return;
+    if (selectedUrls.size === 0) return;
     setDownloading(true);
 
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       const tab = tabs[0];
-      if (!tab?.id) {
+      const items = filtered.filter((m) => selectedUrls.has(m.url));
+      let completed = 0;
+
+      if (items.length === 0) {
         setDownloading(false);
         return;
       }
 
-      const items = Array.from(selectedIds).map((i) => filtered[i]);
-      let completed = 0;
-      const tabId = tab.id;
-
       items.forEach((item) => {
-        chrome.tabs.sendMessage(tabId, {
-          type: 'YOINK_URL',
-          payload: {
-            url: item.url,
-            pageUrl: tab.url || '',
-            alt: item.alt,
-            width: item.width,
-            height: item.height,
-            srcType: item.source,
+        chrome.runtime.sendMessage(
+          {
+            type: 'YOINK_URL',
+            payload: {
+              url: item.url,
+              pageUrl: tab?.url || window.location.href,
+              alt: item.alt,
+              width: item.width,
+              height: item.height,
+              srcType: item.source,
+            },
           },
-        }, () => {
-          completed++;
-          if (completed === items.length) {
-            setDownloading(false);
-            onShowToast(`Yoinked ${items.length} items`);
-            setSelectedIds(new Set());
+          () => {
+            completed++;
+            if (completed === items.length) {
+              setDownloading(false);
+              onShowToast(`Yoinked ${items.length} items`);
+              setSelectedUrls(new Set());
+            }
           }
-        });
+        );
       });
     });
   };
@@ -172,7 +172,7 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ onShowToast }) => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter..."
+                placeholder="Filter by name or domain..."
                 className="w-full bg-surface-raised border border-border rounded pl-6 pr-2 py-1 text-[11px] text-gray-200 placeholder-gray-500 focus:outline-none focus:border-accent"
               />
             </div>
@@ -194,7 +194,7 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ onShowToast }) => {
           {/* Bulk actions */}
           <div className="px-2 py-1.5 border-b border-border flex items-center justify-between text-[11px] text-gray-400 shrink-0">
             <button onClick={selectAll} className="flex items-center gap-1 hover:text-gray-200">
-              {selectedIds.size === filtered.length && filtered.length > 0 ? (
+              {filtered.length > 0 && filtered.every((m) => selectedUrls.has(m.url)) ? (
                 <CheckSquare className="w-3 h-3 text-accent" />
               ) : (
                 <Square className="w-3 h-3" />
@@ -202,14 +202,14 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ onShowToast }) => {
               Select All ({filtered.length})
             </button>
 
-            {selectedIds.size > 0 && (
+            {selectedUrls.size > 0 && (
               <button
                 onClick={downloadSelected}
                 disabled={downloading}
                 className="flex items-center gap-1 px-2.5 py-1 bg-accent text-background rounded font-semibold hover:bg-accent/90 transition-colors disabled:opacity-50"
               >
                 <Download className="w-3 h-3" />
-                {downloading ? 'Yoinking...' : `Yoink (${selectedIds.size})`}
+                {downloading ? 'Yoinking...' : `Yoink (${selectedUrls.size})`}
               </button>
             )}
           </div>
@@ -219,10 +219,10 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ onShowToast }) => {
             <div className="grid grid-cols-3 gap-1.5">
               {filtered.map((item, idx) => (
                 <div
-                  key={idx}
-                  onClick={() => toggleSelect(idx)}
+                  key={item.url + idx}
+                  onClick={() => toggleSelect(item.url)}
                   className={`relative group aspect-square bg-surface rounded overflow-hidden border cursor-pointer transition-all ${
-                    selectedIds.has(idx)
+                    selectedUrls.has(item.url)
                       ? 'border-accent ring-1 ring-accent'
                       : 'border-border hover:border-gray-500'
                   }`}
@@ -249,12 +249,12 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ onShowToast }) => {
                   {/* Selection indicator */}
                   <div
                     className={`absolute top-1 left-1 w-4 h-4 rounded border flex items-center justify-center transition-colors ${
-                      selectedIds.has(idx)
+                      selectedUrls.has(item.url)
                         ? 'bg-accent border-accent text-background'
                         : 'bg-surface/80 border-gray-600 opacity-0 group-hover:opacity-100'
                     }`}
                   >
-                    {selectedIds.has(idx) && <CheckSquare className="w-3 h-3" />}
+                    {selectedUrls.has(item.url) && <CheckSquare className="w-3 h-3" />}
                   </div>
 
                   {/* Type badge */}
