@@ -8,10 +8,14 @@ export function useActiveTab() {
   const checkTab = () => {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       const tab = tabs[0];
-      if (!tab?.url) return;
+      if (!tab?.id || !tab?.url) return;
 
       const url = tab.url;
-      const restricted = url.startsWith('chrome://') || url.startsWith('edge://') || url.startsWith('about:');
+      const restricted =
+        url.startsWith('chrome://') ||
+        url.startsWith('edge://') ||
+        url.startsWith('about:') ||
+        url.startsWith('chrome-extension://');
       setIsRestrictedTab(restricted);
 
       if (restricted) {
@@ -19,15 +23,18 @@ export function useActiveTab() {
         return;
       }
 
-      chrome.runtime.sendMessage({ type: 'GET_STATE' }, (response) => {
-        if (chrome.runtime.lastError) return;
-        if (response) {
-          setIsActive(response.active);
-          if (typeof response.downloadsTodayCount === 'number') {
-            setDownloadsToday(response.downloadsTodayCount);
+      chrome.runtime.sendMessage(
+        { type: 'GET_STATE', payload: { tabId: tab.id } },
+        (response) => {
+          if (chrome.runtime.lastError) return;
+          if (response) {
+            setIsActive(!!response.active);
+            if (typeof response.downloadsTodayCount === 'number') {
+              setDownloadsToday(response.downloadsTodayCount);
+            }
           }
         }
-      });
+      );
     });
   };
 
@@ -40,15 +47,30 @@ export function useActiveTab() {
   const toggleYoink = () => {
     if (isRestrictedTab) return;
 
-    if (isActive) {
-      chrome.runtime.sendMessage({ type: 'DEACTIVATE' }, () => {
-        setIsActive(false);
-      });
-    } else {
-      chrome.runtime.sendMessage({ type: 'ACTIVATE' }, () => {
-        setIsActive(true);
-      });
-    }
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const tab = tabs[0];
+      if (!tab?.id) return;
+
+      const actionType = isActive ? 'DEACTIVATE' : 'ACTIVATE';
+      const nextState = !isActive;
+
+      // Optimistically update UI
+      setIsActive(nextState);
+
+      chrome.runtime.sendMessage(
+        { type: actionType, payload: { tabId: tab.id } },
+        (response) => {
+          if (chrome.runtime.lastError) {
+            console.error('Yoink activation error:', chrome.runtime.lastError.message);
+            setIsActive(isActive); // Revert on failure
+            return;
+          }
+          if (response && typeof response.active === 'boolean') {
+            setIsActive(response.active);
+          }
+        }
+      );
+    });
   };
 
   return { isActive, downloadsToday, isRestrictedTab, toggleYoink };

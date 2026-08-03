@@ -1,6 +1,7 @@
 import { getSettings, addRecordToLibrary, getDailyStats } from '../shared/storage';
 import { YoinkMessage, YoinkRecord } from '../shared/types';
 import { generateFilename, extractDomain } from '../utils/filename';
+import { THEME_TOKENS } from '../shared/themeTokens';
 
 const activeTabs = new Set<number>();
 const tabDownloadCounts = new Map<number, number>();
@@ -30,7 +31,7 @@ function persistActiveTabs() {
 function updateBadge(tabId: number, isActive: boolean) {
   if (isActive) {
     chrome.action.setBadgeText({ tabId, text: 'ON' });
-    chrome.action.setBadgeBackgroundColor({ tabId, color: '#22c55e' });
+    chrome.action.setBadgeBackgroundColor({ tabId, color: THEME_TOKENS.accent });
   } else {
     chrome.action.setBadgeText({ tabId, text: '' });
   }
@@ -178,14 +179,11 @@ chrome.tabs.onActivated.addListener(async (activeInfo) => {
   updateBadge(activeInfo.tabId, isActive);
 });
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.status === 'loading') {
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.status === 'complete' && tab.url && !tab.url.startsWith('chrome://')) {
     if (activeTabs.has(tabId)) {
-      activeTabs.delete(tabId);
-      tabDownloadCounts.delete(tabId);
-      persistActiveTabs();
-      updateBadge(tabId, false);
-      chrome.tabs.sendMessage(tabId, { type: 'DEACTIVATE' }).catch(() => {});
+      updateBadge(tabId, true);
+      chrome.tabs.sendMessage(tabId, { type: 'ACTIVATE' }).catch(() => {});
     }
   }
 });
@@ -196,36 +194,71 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   persistActiveTabs();
 });
 
+async function ensureContentScriptInjected(tabId: number): Promise<boolean> {
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: 'GET_STATE' });
+    return true;
+  } catch {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ['src/content/index.ts'],
+      });
+      return true;
+    } catch (err) {
+      console.warn('Could not inject content script into tab:', tabId, err);
+      return false;
+    }
+  }
+}
+
 chrome.runtime.onMessage.addListener((message: YoinkMessage, sender, sendResponse) => {
   const payload = 'payload' in message ? message.payload : undefined;
-  const targetTabId = (payload && 'tabId' in payload ? (payload as any).tabId : undefined) || sender.tab?.id;
+  
+  const getTabId = async (): Promise<number | undefined> => {
+    if (payload && 'tabId' in payload && (payload as any).tabId) {
+      return (payload as any).tabId;
+    }
+    if (sender.tab?.id) {
+      return sender.tab.id;
+    }
+    const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    return activeTab?.id;
+  };
 
   if (message.type === 'ACTIVATE') {
-    if (targetTabId) {
-      activeTabs.add(targetTabId);
-      persistActiveTabs();
-      updateBadge(targetTabId, true);
-      chrome.tabs.sendMessage(targetTabId, { type: 'ACTIVATE' }).catch(() => {});
-    }
-    sendResponse({ active: true });
+    getTabId().then(async (tabId) => {
+      if (tabId) {
+        activeTabs.add(tabId);
+        persistActiveTabs();
+        updateBadge(tabId, true);
+        await ensureContentScriptInjected(tabId);
+        chrome.tabs.sendMessage(tabId, { type: 'ACTIVATE' }).catch(() => {});
+      }
+      sendResponse({ active: true });
+    });
     return true;
   }
 
   if (message.type === 'DEACTIVATE') {
-    if (targetTabId) {
-      activeTabs.delete(targetTabId);
-      persistActiveTabs();
-      updateBadge(targetTabId, false);
-      chrome.tabs.sendMessage(targetTabId, { type: 'DEACTIVATE' }).catch(() => {});
-    }
-    sendResponse({ active: false });
+    getTabId().then((tabId) => {
+      if (tabId) {
+        activeTabs.delete(tabId);
+        persistActiveTabs();
+        updateBadge(tabId, false);
+        chrome.tabs.sendMessage(tabId, { type: 'DEACTIVATE' }).catch(() => {});
+      }
+      sendResponse({ active: false });
+    });
     return true;
   }
 
   if (message.type === 'GET_STATE') {
-    const isActive = targetTabId ? activeTabs.has(targetTabId) : false;
-    getDailyStats().then((stats) => {
-      sendResponse({ active: isActive, downloadsTodayCount: stats.count });
+    getTabId().then((tabId) => {
+      const isActive = tabId ? activeTabs.has(tabId) : false;
+      getDailyStats().then((stats) => {
+        sendResponse({ active: isActive, downloadsTodayCount: stats.count });
+      });
     });
     return true;
   }
@@ -253,13 +286,21 @@ chrome.runtime.onMessage.addListener((message: YoinkMessage, sender, sendRespons
   }
 
   if (message.type === 'SCAN_PAGE') {
-    if (targetTabId) {
-      chrome.tabs.sendMessage(targetTabId, { type: 'SCAN_PAGE' }, (response) => {
-        sendResponse(response);
+    getTabId().then(async (tabId) => {
+      if (!tabId) {
+        sendResponse({ media: [] });
+        return;
+      }
+      await ensureContentScriptInjected(tabId);
+      chrome.tabs.sendMessage(tabId, { type: 'SCAN_PAGE' }, (response) => {
+        if (chrome.runtime.lastError) {
+          console.warn('SCAN_PAGE runtime error:', chrome.runtime.lastError.message);
+          sendResponse({ media: [] });
+        } else {
+          sendResponse(response || { media: [] });
+        }
       });
-    } else {
-      sendResponse({ media: [] });
-    }
+    });
     return true;
   }
 
