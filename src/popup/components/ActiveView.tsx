@@ -1,4 +1,4 @@
-import { Zap, ShieldAlert, Sparkles, ArrowRight } from 'lucide-react';
+import { ShieldAlert, Sparkles, ArrowRight } from 'lucide-react';
 
 interface ActiveViewProps {
   isActive: boolean;
@@ -19,7 +19,7 @@ export const ActiveView: React.FC<ActiveViewProps> = ({
     <div className="flex flex-col items-center justify-between h-full p-6 text-center">
       <div className="w-full flex items-center justify-between px-4 py-2.5 bg-surface border border-border rounded-lg">
         <div className="flex items-center gap-2">
-          <div className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-accent shadow-[0_0_8px_#22c55e]' : 'bg-gray-500'}`} />
+          <div className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-accent shadow-accent-sm' : 'bg-gray-500'}`} />
           <span className="text-xs font-semibold text-gray-300">
             {isActive ? 'Yoink Active' : 'Yoink Inactive'}
           </span>
@@ -44,13 +44,15 @@ export const ActiveView: React.FC<ActiveViewProps> = ({
               onClick={onToggle}
               className={`relative group w-36 h-36 rounded-full flex flex-col items-center justify-center transition-all duration-300 transform active:scale-95 ${
                 isActive
-                  ? 'bg-accent/10 border-2 border-accent text-accent shadow-[0_0_35px_rgba(34,197,94,0.25)] hover:shadow-[0_0_45px_rgba(34,197,94,0.35)]'
+                  ? 'bg-accent/10 border-2 border-accent text-accent shadow-accent-md hover:shadow-accent-lg'
                   : 'bg-surface-raised border-2 border-border text-gray-400 hover:border-gray-500 hover:text-gray-200'
               }`}
             >
-              <Zap
-                className={`w-14 h-14 transition-all duration-300 ${
-                  isActive ? 'fill-accent text-accent scale-110 drop-shadow-[0_0_10px_#22c55e]' : 'text-gray-500 group-hover:text-gray-300'
+              <img
+                src="/yoink-logo-transparent-bg.png"
+                alt="Yoink Logo"
+                className={`w-14 h-14 object-contain transition-all duration-300 ${
+                  isActive ? 'scale-110 drop-shadow-accent-md' : 'opacity-50 grayscale group-hover:opacity-80 group-hover:grayscale-0'
                 }`}
               />
               <span className="mt-2 text-xs font-bold tracking-wider uppercase">

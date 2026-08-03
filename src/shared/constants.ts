@@ -1,11 +1,12 @@
 import { YoinkSettings } from './types';
+import { THEME_TOKENS } from './themeTokens';
 
 export const DEFAULT_SETTINGS: YoinkSettings = {
   subfolderName: 'Yoink',
   saveAsMode: 'default',
   formatConversion: 'keep',
   includeAltInFilename: true,
-  highlightColor: '#22c55e',
+  highlightColor: THEME_TOKENS.accent,
   showNotifications: true,
   playSoundEffect: true,
   autoDeactivateAfter: null,

@@ -25,9 +25,7 @@ export function App() {
       {/* Header */}
       <header className="px-4 py-3 bg-surface border-b border-border flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-md bg-accent/20 border border-accent/40 flex items-center justify-center">
-            <Zap className="w-3.5 h-3.5 text-accent fill-accent" />
-          </div>
+          <img src="/yoink-logo-transparent-bg.png" alt="Yoink" className="w-6 h-6 object-contain drop-shadow-accent-sm" />
           <span className="font-extrabold tracking-tight text-sm text-gray-100 font-sans">Yoink</span>
           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-raised border border-border text-gray-400">v2.0</span>
         </div>

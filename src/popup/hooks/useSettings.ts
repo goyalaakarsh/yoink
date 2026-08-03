@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { THEME_TOKENS } from '../../shared/themeTokens';
 
 interface Settings {
   subfolderName: string;
@@ -19,7 +20,7 @@ const DEFAULT_SETTINGS: Settings = {
   saveAsMode: 'default',
   formatConversion: 'keep',
   includeAltInFilename: true,
-  highlightColor: '#22c55e',
+  highlightColor: THEME_TOKENS.accent,
   showNotifications: true,
   playSoundEffect: true,
   autoDeactivateAfter: null,

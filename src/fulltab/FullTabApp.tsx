@@ -147,9 +147,7 @@ export function FullTabApp() {
       {/* Header */}
       <header className="px-6 py-4 bg-surface border-b border-border flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-accent/20 border border-accent/40 flex items-center justify-center">
-            <Zap className="w-5 h-5 text-accent fill-accent" />
-          </div>
+          <img src="/yoink-logo-transparent-bg.png" alt="Yoink Logo" className="w-8 h-8 object-contain drop-shadow-accent-md" />
           <div>
             <h1 className="text-lg font-extrabold tracking-tight text-gray-100">Yoink Library</h1>
             <p className="text-[11px] text-gray-500">
