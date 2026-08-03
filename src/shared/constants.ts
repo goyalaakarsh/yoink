@@ -9,6 +9,9 @@ export const DEFAULT_SETTINGS: YoinkSettings = {
   showNotifications: true,
   playSoundEffect: true,
   autoDeactivateAfter: null,
+  domainBlacklist: [],
+  minFileSize: 0,
+  preferredVideoFormat: 'mp4',
 };
 
 export const STORAGE_KEYS = {
