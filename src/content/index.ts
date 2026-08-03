@@ -1,6 +1,7 @@
 import { detectImageAtPoint, DetectedImage } from '../utils/imageDetect';
 import { showIndicator, hideIndicator } from './indicator';
 import { updateOverlay, hideOverlay, triggerPulse, showToast } from './overlay';
+import { scanPageForMedia } from './batchScan';
 import { YoinkMessage } from '../shared/types';
 
 let isYoinkActive = false;
@@ -132,6 +133,26 @@ chrome.runtime.onMessage.addListener((message: YoinkMessage, _sender, sendRespon
     return true;
   } else if (message.type === 'SHOW_TOAST') {
     showToast(message.payload.title, message.payload.message, message.payload.type, message.payload.url);
+    return true;
+  } else if (message.type === 'SCAN_PAGE') {
+    const media = scanPageForMedia();
+    sendResponse({ media });
+    return true;
+  } else if (message.type === 'YOINK_URL') {
+    triggerPulse();
+    const p = message.payload;
+    chrome.runtime.sendMessage({
+      type: 'IMAGE_CLICKED',
+      payload: {
+        url: p.url,
+        pageUrl: p.pageUrl || window.location.href,
+        alt: p.alt || null,
+        width: p.width || null,
+        height: p.height || null,
+        srcType: (p.srcType as any) || 'img',
+      },
+    });
+    sendResponse({ success: true });
     return true;
   }
   return true;
