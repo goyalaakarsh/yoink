@@ -36,6 +36,86 @@ function updateBadge(tabId: number, isActive: boolean) {
   }
 }
 
+// Context Menu Setup
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({
+    id: 'yoink-image',
+    title: 'Yoink this image',
+    contexts: ['image'],
+  });
+  chrome.contextMenus.create({
+    id: 'yoink-video',
+    title: 'Yoink this video',
+    contexts: ['video'],
+  });
+  chrome.contextMenus.create({
+    id: 'yoink-link',
+    title: 'Yoink linked media',
+    contexts: ['link'],
+  });
+});
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (!tab?.id) return;
+
+  if (info.menuItemId === 'yoink-image' && info.srcUrl) {
+    chrome.tabs.sendMessage(tab.id, {
+      type: 'YOINK_URL',
+      payload: {
+        url: info.srcUrl,
+        pageUrl: tab.url || '',
+        alt: info.selectionText || null,
+        srcType: 'img',
+      },
+    });
+  } else if (info.menuItemId === 'yoink-video' && info.srcUrl) {
+    chrome.tabs.sendMessage(tab.id, {
+      type: 'YOINK_URL',
+      payload: {
+        url: info.srcUrl,
+        pageUrl: tab.url || '',
+        srcType: 'video',
+      },
+    });
+  } else if (info.menuItemId === 'yoink-link' && info.linkUrl) {
+    const url = info.linkUrl;
+    const isMedia = /\.(jpg|jpeg|png|gif|webp|svg|avif|bmp|ico|mp4|webm|ogv|mov|m4v|avi|mkv)(\?|$)/i.test(url);
+    if (isMedia) {
+      chrome.tabs.sendMessage(tab.id, {
+        type: 'YOINK_URL',
+        payload: {
+          url,
+          pageUrl: tab.url || '',
+          srcType: url.match(/\.(mp4|webm|ogv|mov|m4v|avi|mkv)/i) ? 'video' : 'img',
+        },
+      });
+    }
+  }
+});
+
+// Keyboard shortcut handler
+chrome.commands.onCommand.addListener((command) => {
+  if (command === 'toggle_yoink') {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const tab = tabs[0];
+      if (!tab?.id) return;
+
+      if (activeTabs.has(tab.id)) {
+        activeTabs.delete(tab.id);
+        tabDownloadCounts.delete(tab.id);
+        persistActiveTabs();
+        updateBadge(tab.id, false);
+        chrome.tabs.sendMessage(tab.id, { type: 'DEACTIVATE' }).catch(() => {});
+      } else {
+        activeTabs.add(tab.id);
+        persistActiveTabs();
+        updateBadge(tab.id, true);
+        chrome.tabs.sendMessage(tab.id, { type: 'ACTIVATE' }).catch(() => {});
+      }
+    });
+  }
+});
+
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
   const pending = pendingYoinks.get(item.id);
   if (pending) {
@@ -49,6 +129,23 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
 chrome.downloads.onChanged.addListener(async (delta) => {
   const pending = pendingYoinks.get(delta.id);
   if (!pending) return;
+
+  // Progress updates - bytesReceived and totalBytes may exist at runtime
+  const bytesReceived = (delta as any).bytesReceived?.current || 0;
+  const totalBytes = (delta as any).totalBytes?.current || 0;
+  const state = delta.state?.current || 'in_progress';
+
+  if (bytesReceived > 0 && pending.tabId) {
+    chrome.tabs.sendMessage(pending.tabId, {
+      type: 'DOWNLOAD_PROGRESS_UPDATE',
+      payload: {
+        downloadId: delta.id,
+        bytesReceived,
+        totalBytes,
+        state,
+      },
+    }).catch(() => {});
+  }
 
   if (delta.state && delta.state.current === 'complete') {
     if (delta.fileSize && typeof delta.fileSize.current === 'number') {
@@ -100,7 +197,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 chrome.runtime.onMessage.addListener((message: YoinkMessage, sender, sendResponse) => {
-  const targetTabId = (message.payload && 'tabId' in message.payload ? message.payload.tabId : undefined) || sender.tab?.id;
+  const payload = 'payload' in message ? message.payload : undefined;
+  const targetTabId = (payload && 'tabId' in payload ? (payload as any).tabId : undefined) || sender.tab?.id;
 
   if (message.type === 'ACTIVATE') {
     if (targetTabId) {
@@ -133,9 +231,35 @@ chrome.runtime.onMessage.addListener((message: YoinkMessage, sender, sendRespons
   }
 
   if (message.type === 'IMAGE_CLICKED') {
-    handleImageDownload(message.payload, sender.tab).then((result) => {
+    handleImageDownload((message as any).payload, sender.tab).then((result) => {
       sendResponse(result);
     });
+    return true;
+  }
+
+  if (message.type === 'YOINK_URL') {
+    const p = (message as any).payload;
+    handleImageDownload({
+      url: p.url,
+      pageUrl: p.pageUrl || sender.tab?.url || '',
+      alt: p.alt || null,
+      width: p.width || null,
+      height: p.height || null,
+      srcType: p.srcType as any,
+    }, sender.tab).then((result) => {
+      sendResponse(result);
+    });
+    return true;
+  }
+
+  if (message.type === 'SCAN_PAGE') {
+    if (targetTabId) {
+      chrome.tabs.sendMessage(targetTabId, { type: 'SCAN_PAGE' }, (response) => {
+        sendResponse(response);
+      });
+    } else {
+      sendResponse({ media: [] });
+    }
     return true;
   }
 
@@ -155,6 +279,16 @@ async function handleImageDownload(payload: ImagePayload, tab?: chrome.tabs.Tab)
   try {
     const settings = await getSettings();
     const domain = extractDomain(payload.pageUrl);
+
+    // Check domain blacklist
+    if (settings.domainBlacklist && settings.domainBlacklist.length > 0) {
+      const isBlacklisted = settings.domainBlacklist.some(
+        (d) => domain.includes(d.trim().toLowerCase())
+      );
+      if (isBlacklisted) {
+        return { success: false, error: 'Domain is blacklisted' };
+      }
+    }
 
     const filename = generateFilename({
       url: payload.url,
