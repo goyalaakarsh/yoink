@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useSettings } from '../hooks/useSettings';
 import {
-  Folder, FileType, Type, Palette, Bell, ZapOff, Trash2, ArrowLeft,
-  Download, Volume2, Info, ExternalLink, Globe, Minus, Film, ChevronDown, ChevronRight,
+  Type, Palette, Bell, ZapOff, Trash2, ArrowLeft,
+  Download, Volume2, Info, ExternalLink, Globe, ChevronDown, ChevronRight,
+  Sun, Moon, Monitor,
 } from 'lucide-react';
 import { clearLibrary } from '../../shared/storage';
 
@@ -114,6 +115,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast 
             </button>
           </div>
 
+          {settings.saveAsMode === 'default' && (
+            <div className="p-2.5 bg-surface-raised border border-border rounded flex flex-col gap-2 text-[11px]">
+              <div className="flex items-center gap-1.5 font-semibold text-gray-200">
+                <Info className="w-4 h-4 text-accent shrink-0" />
+                <span>Instant Save Requirement</span>
+              </div>
+              <p className="text-gray-400 text-[11px] leading-relaxed">
+                Chrome overrides extensions if browser setting <span className="text-gray-200 font-semibold">"Ask where to save each file before downloading"</span> is ON.
+              </p>
+              <button
+                onClick={handleOpenChromeSettings}
+                className="mt-0.5 px-3 py-1.5 bg-surface-raised hover:bg-surface-raised/80 border border-border hover:border-gray-500 rounded text-gray-200 font-medium text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-accent" />
+                <span>Open Chrome Download Settings</span>
+              </button>
+            </div>
+          )}
+
           <div className="flex items-center gap-2">
             <span className="font-mono text-gray-500 text-[11px]">Downloads/</span>
             <input
@@ -124,20 +144,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast 
               className="flex-1 bg-surface-raised border border-border rounded px-2.5 py-1 text-gray-200 font-mono focus:outline-none focus:border-accent"
             />
           </div>
-
-          <div className="p-2.5 bg-blue-950/30 border border-blue-500/30 rounded flex flex-col gap-1.5 text-[11px] text-blue-200">
-            <div className="flex items-center gap-1.5 font-semibold text-blue-300">
-              <Info className="w-4 h-4 text-blue-400 shrink-0" />
-              <span>Chrome Download Prompt</span>
-            </div>
-            <button
-              onClick={handleOpenChromeSettings}
-              className="px-3 py-1.5 bg-blue-900/60 hover:bg-blue-800 border border-blue-400/40 rounded text-white font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Open Chrome Download Settings</span>
-            </button>
-          </div>
+          <p className="text-[10px] text-gray-500">Structure: <span className="font-mono text-gray-400">{settings.subfolderName.trim() || 'Yoink'}/{'{YYYY-MM}'}/{ '{images|videos|vectors}' }/file.ext</span></p>
         </Section>
 
         {/* Naming */}
@@ -174,6 +181,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast 
 
         {/* Appearance */}
         <Section id="appearance" title="Appearance" icon={Palette}>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-gray-200 font-semibold">Extension Theme</span>
+            <p className="text-[11px] text-gray-400">Choose your preferred UI color scheme.</p>
+            <div className="grid grid-cols-3 gap-2 mt-0.5">
+              {[
+                { id: 'dark', label: 'Dark', icon: Moon },
+                { id: 'light', label: 'Light', icon: Sun },
+                { id: 'system', label: 'System', icon: Monitor },
+              ].map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => updateSettings({ themeMode: id as any })}
+                  className={`py-2 px-2.5 rounded border text-center font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    (settings.themeMode || 'dark') === id
+                      ? 'bg-accent/20 border-accent text-accent'
+                      : 'bg-surface-raised border-border text-gray-400 hover:border-gray-500'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex items-center justify-between">
             <div className="flex flex-col gap-0.5">
               <span className="text-gray-200 font-semibold">Hover Highlight Color</span>
@@ -187,28 +219,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack, onShowToast 
                 className="w-7 h-7 bg-transparent border-0 cursor-pointer rounded"
               />
               <span className="font-mono text-[11px] text-gray-400 uppercase">{settings.highlightColor}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div className="flex flex-col gap-0.5">
-              <span className="text-gray-200 font-semibold">Preferred Video Format</span>
-              <p className="text-[11px] text-gray-400">Default format when downloading videos.</p>
-            </div>
-            <div className="flex items-center gap-1">
-              {(['mp4', 'webm'] as const).map((fmt) => (
-                <button
-                  key={fmt}
-                  onClick={() => updateSettings({ preferredVideoFormat: fmt })}
-                  className={`px-3 py-1 rounded border text-[11px] font-mono font-semibold uppercase transition-all ${
-                    settings.preferredVideoFormat === fmt
-                      ? 'bg-accent/20 border-accent text-accent'
-                      : 'bg-surface-raised border-border text-gray-400 hover:border-gray-500'
-                  }`}
-                >
-                  {fmt}
-                </button>
-              ))}
             </div>
           </div>
         </Section>

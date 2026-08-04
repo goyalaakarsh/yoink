@@ -12,7 +12,8 @@ export const DEFAULT_SETTINGS: YoinkSettings = {
   autoDeactivateAfter: null,
   domainBlacklist: [],
   minFileSize: 0,
-  preferredVideoFormat: 'mp4',
+  chromeAskWhereDetected: null,
+  themeMode: 'dark',
 };
 
 export const STORAGE_KEYS = {

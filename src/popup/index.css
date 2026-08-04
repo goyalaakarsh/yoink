@@ -2,7 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
   /* Brand Accent Tokens */
   --color-accent: #dc2626;
   --color-accent-hover: #ef4444;
@@ -37,6 +39,63 @@
   --shadow-accent-lg: 0 0 45px rgba(var(--color-accent-rgb), 0.45);
 }
 
+[data-theme='light'] {
+  color-scheme: light;
+  /* Brand Accent Tokens */
+  --color-accent: #dc2626;
+  --color-accent-hover: #b91c1c;
+  --color-accent-rgb: 220, 38, 38;
+  --color-accent-muted: rgba(220, 38, 38, 0.1);
+  --color-accent-glow: rgba(220, 38, 38, 0.25);
+
+  /* Backgrounds & Surfaces */
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-raised: #f1f5f9;
+  --color-surface-overlay: rgba(255, 255, 255, 0.95);
+
+  /* Borders */
+  --color-border: rgba(0, 0, 0, 0.12);
+  --color-border-accent: rgba(220, 38, 38, 0.4);
+
+  /* Text Colors */
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #334155;
+  --color-text-muted: #64748b;
+  --color-text-accent: #dc2626;
+
+  /* Status Colors */
+  --color-destructive: #ef4444;
+  --color-info: #2563eb;
+  --color-warning: #d97706;
+
+  /* Shadows */
+  --shadow-accent-sm: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-accent-md: 0 4px 14px rgba(0, 0, 0, 0.1);
+  --shadow-accent-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+/* Light theme typography color mappings for Tailwind gray utilities */
+[data-theme='light'] .text-gray-100,
+[data-theme='light'] .text-gray-200 {
+  color: #0f172a !important;
+}
+
+[data-theme='light'] .text-gray-300,
+[data-theme='light'] .text-gray-400 {
+  color: #334155 !important;
+}
+
+[data-theme='light'] .text-gray-500 {
+  color: #64748b !important;
+}
+
+[data-theme='light'] .bg-surface-raised\/80,
+[data-theme='light'] .bg-background\/80,
+[data-theme='light'] .bg-background\/50 {
+  background-color: rgba(241, 245, 249, 0.9) !important;
+}
+
 body {
   background-color: var(--color-bg);
   color: var(--color-text-primary);
@@ -52,9 +111,9 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(150, 150, 150, 0.3);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(150, 150, 150, 0.5);
 }

@@ -3,10 +3,12 @@ import { YoinkRecord } from '../shared/types';
 import { LibraryItem } from '../popup/components/LibraryItem';
 import { Lightbox } from '../popup/components/Lightbox';
 import { Toast } from '../popup/components/Toast';
+import { CustomSelect } from '../popup/components/CustomSelect';
+import { Tooltip } from '../popup/components/Tooltip';
 import { formatBytes } from '../utils/formatBytes';
 import {
   Search, Grid, List, Trash2, FileSpreadsheet, FileCode,
-  CheckSquare, Square, Inbox, Filter, Zap, ExternalLink,
+  CheckSquare, Square, Inbox, Filter,
 } from 'lucide-react';
 
 type SortOption = 'newest' | 'oldest' | 'domain' | 'size';
@@ -142,10 +144,32 @@ export function FullTabApp() {
     if (newIdx >= 0 && newIdx < items.length) setPreviewItem(items[newIdx]);
   };
 
+  const domainOptions = [
+    { value: 'all', label: 'All Domains' },
+    ...availableDomains.map((d) => ({ value: d, label: d })),
+  ];
+
+  const fileTypeOptions = [
+    { value: 'all', label: 'All Types' },
+    { value: 'png', label: 'PNG' },
+    { value: 'jpg', label: 'JPG' },
+    { value: 'webp', label: 'WebP' },
+    { value: 'gif', label: 'GIF' },
+    { value: 'svg', label: 'SVG' },
+    { value: 'video', label: 'Video' },
+  ];
+
+  const sortOptions = [
+    { value: 'newest', label: 'Newest First' },
+    { value: 'oldest', label: 'Oldest First' },
+    { value: 'domain', label: 'By Domain' },
+    { value: 'size', label: 'By File Size' },
+  ];
+
   return (
     <div className="w-full h-screen bg-background text-gray-100 flex flex-col overflow-hidden">
       {/* Header */}
-      <header className="px-6 py-4 bg-surface border-b border-border flex items-center justify-between shrink-0">
+      <header className="px-6 py-4 bg-surface border-b border-border flex items-center justify-between shrink-0 relative z-30">
         <div className="flex items-center gap-3">
           <img src="/yoink-logo-transparent-bg.png" alt="Yoink Logo" className="w-8 h-8 object-contain drop-shadow-accent-md" />
           <div>
@@ -161,23 +185,27 @@ export function FullTabApp() {
           {selectedIds.size > 0 && (
             <button
               onClick={deleteSelected}
-              className="flex items-center gap-1 px-2 py-1 text-destructive hover:bg-destructive/10 rounded transition-colors"
+              className="flex items-center gap-1 px-2 py-1 text-destructive hover:bg-destructive/10 rounded transition-colors cursor-pointer"
             >
               <Trash2 className="w-3 h-3" />
               Delete ({selectedIds.size})
             </button>
           )}
-          <button onClick={exportJSON} className="p-1.5 hover:text-accent rounded" title="Export JSON">
-            <FileCode className="w-4 h-4" />
-          </button>
-          <button onClick={exportCSV} className="p-1.5 hover:text-accent rounded" title="Export CSV">
-            <FileSpreadsheet className="w-4 h-4" />
-          </button>
+          <Tooltip content="Export JSON" position="bottom">
+            <button onClick={exportJSON} className="p-1.5 hover:text-accent rounded transition-colors cursor-pointer">
+              <FileCode className="w-4 h-4" />
+            </button>
+          </Tooltip>
+          <Tooltip content="Export CSV" position="bottom">
+            <button onClick={exportCSV} className="p-1.5 hover:text-accent rounded transition-colors cursor-pointer">
+              <FileSpreadsheet className="w-4 h-4" />
+            </button>
+          </Tooltip>
         </div>
       </header>
 
       {/* Toolbar */}
-      <div className="px-6 py-3 border-b border-border bg-surface/50 flex items-center gap-3 shrink-0">
+      <div className="px-6 py-3 border-b border-border bg-surface/50 flex items-center gap-3 shrink-0 relative z-30 overflow-visible">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
           <input
@@ -189,60 +217,49 @@ export function FullTabApp() {
           />
         </div>
 
-        <select
+        <CustomSelect
           value={selectedDomain}
-          onChange={(e) => setSelectedDomain(e.target.value)}
-          className="bg-surface-raised border border-border rounded-lg px-3 py-2 text-sm text-gray-300 focus:outline-none focus:border-accent"
-        >
-          <option value="all">All Domains</option>
-          {availableDomains.map((d) => (
-            <option key={d} value={d}>{d}</option>
-          ))}
-        </select>
+          onChange={setSelectedDomain}
+          options={domainOptions}
+          className="min-w-[130px]"
+        />
 
-        <select
+        <CustomSelect
           value={fileTypeFilter}
-          onChange={(e) => setFileTypeFilter(e.target.value as FileTypeFilter)}
-          className="bg-surface-raised border border-border rounded-lg px-3 py-2 text-sm text-gray-300 focus:outline-none focus:border-accent uppercase"
-        >
-          <option value="all">All Types</option>
-          <option value="png">PNG</option>
-          <option value="jpg">JPG</option>
-          <option value="webp">WebP</option>
-          <option value="gif">GIF</option>
-          <option value="svg">SVG</option>
-          <option value="video">VIDEO</option>
-        </select>
+          onChange={(val) => setFileTypeFilter(val as FileTypeFilter)}
+          options={fileTypeOptions}
+          className="min-w-[110px]"
+        />
 
-        <select
+        <CustomSelect
           value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as SortOption)}
-          className="bg-surface-raised border border-border rounded-lg px-3 py-2 text-sm text-gray-300 focus:outline-none focus:border-accent"
-        >
-          <option value="newest">Newest First</option>
-          <option value="oldest">Oldest First</option>
-          <option value="domain">By Domain</option>
-          <option value="size">By File Size</option>
-        </select>
+          onChange={(val) => setSortBy(val as SortOption)}
+          options={sortOptions}
+          className="min-w-[130px]"
+        />
 
         <div className="flex items-center bg-surface-raised border border-border rounded-lg p-1">
-          <button
-            onClick={() => setViewMode('grid')}
-            className={`p-1.5 rounded ${viewMode === 'grid' ? 'bg-accent/20 text-accent' : 'text-gray-400 hover:text-gray-200'}`}
-          >
-            <Grid className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setViewMode('list')}
-            className={`p-1.5 rounded ${viewMode === 'list' ? 'bg-accent/20 text-accent' : 'text-gray-400 hover:text-gray-200'}`}
-          >
-            <List className="w-4 h-4" />
-          </button>
+          <Tooltip content="Grid view" position="bottom">
+            <button
+              onClick={() => setViewMode('grid')}
+              className={`p-1.5 rounded transition-colors cursor-pointer ${viewMode === 'grid' ? 'bg-accent/20 text-accent' : 'text-gray-400 hover:text-gray-200'}`}
+            >
+              <Grid className="w-4 h-4" />
+            </button>
+          </Tooltip>
+          <Tooltip content="List view" position="bottom">
+            <button
+              onClick={() => setViewMode('list')}
+              className={`p-1.5 rounded transition-colors cursor-pointer ${viewMode === 'list' ? 'bg-accent/20 text-accent' : 'text-gray-400 hover:text-gray-200'}`}
+            >
+              <List className="w-4 h-4" />
+            </button>
+          </Tooltip>
         </div>
 
         <button
           onClick={selectAll}
-          className="flex items-center gap-1.5 px-3 py-2 hover:text-gray-200 transition-colors text-sm"
+          className="flex items-center gap-1.5 px-3 py-2 hover:text-gray-200 transition-colors text-sm cursor-pointer"
         >
           {selectedIds.size === items.length && items.length > 0 ? (
             <CheckSquare className="w-4 h-4 text-accent" />
@@ -254,7 +271,7 @@ export function FullTabApp() {
       </div>
 
       {/* Content */}
-      <main className="flex-1 overflow-y-auto p-6">
+      <main className="flex-1 overflow-y-auto p-6 relative z-10">
         {loading ? (
           <div className="flex items-center justify-center h-64 text-gray-500">Loading library...</div>
         ) : rawItems.length === 0 ? (

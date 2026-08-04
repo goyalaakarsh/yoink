@@ -24,7 +24,8 @@ export interface YoinkSettings {
   autoDeactivateAfter: number | null;
   domainBlacklist: string[];
   minFileSize: number;
-  preferredVideoFormat: 'mp4' | 'webm';
+  chromeAskWhereDetected: boolean | null;
+  themeMode: 'dark' | 'light' | 'system';
 }
 
 export interface ScannedMedia {

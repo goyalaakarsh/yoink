@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useActiveTab } from './hooks/useActiveTab';
 import { ActiveView } from './components/ActiveView';
 import { LibraryView } from './components/LibraryView';
 import { ScannerView } from './components/ScannerView';
 import { SettingsView } from './components/SettingsView';
 import { Toast } from './components/Toast';
+import { Tooltip } from './components/Tooltip';
 import { Zap, Library, Settings as SettingsIcon, ScanSearch, Maximize2 } from 'lucide-react';
 
 export function App() {
@@ -20,59 +21,101 @@ export function App() {
     chrome.tabs.create({ url: chrome.runtime.getURL('src/fulltab/index.html') });
   };
 
+  const handleTabChange = (tab: 'active' | 'library' | 'scanner' | 'settings', e?: React.MouseEvent) => {
+    if (e?.currentTarget) {
+      (e.currentTarget as HTMLElement).blur();
+    }
+    setActiveTab(tab);
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const targetTag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (targetTag === 'input' || targetTag === 'textarea') {
+        if (e.key === 'Escape') {
+          (e.target as HTMLElement).blur();
+        }
+        return;
+      }
+
+      if (e.altKey && e.key === '1') {
+        e.preventDefault();
+        setActiveTab('active');
+      } else if (e.altKey && e.key === '2') {
+        e.preventDefault();
+        setActiveTab('scanner');
+      } else if (e.altKey && e.key === '3') {
+        e.preventDefault();
+        setActiveTab('library');
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        openFullTab();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+        e.preventDefault();
+        setActiveTab((prev) => (prev === 'settings' ? 'active' : 'settings'));
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   return (
-    <div className="w-[400px] h-[560px] bg-background text-gray-100 flex flex-col overflow-hidden relative">
+    <div className="w-[400px] h-[560px] bg-background text-gray-100 flex flex-col overflow-hidden relative font-sans select-none">
       {/* Header */}
-      <header className="px-4 py-3 bg-surface border-b border-border flex items-center justify-between shrink-0">
+      <header className="px-4 py-3 bg-surface border-b border-border flex items-center justify-between shrink-0 relative z-30">
         <div className="flex items-center gap-2">
           <img src="/yoink-logo-transparent-bg.png" alt="Yoink" className="w-6 h-6 object-contain drop-shadow-accent-sm" />
-          <span className="font-extrabold tracking-tight text-sm text-gray-100 font-sans">Yoink</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-raised border border-border text-gray-400">v2.0</span>
+          <span className="font-extrabold tracking-tight text-sm text-gray-100">Yoink</span>
         </div>
 
         <div className="flex items-center gap-1.5">
           {activeTab === 'library' && (
-            <button
-              onClick={openFullTab}
-              className="p-1.5 rounded-md border bg-surface-raised border-border text-gray-400 hover:text-gray-200 transition-colors"
-              title="Open in full tab"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
+            <Tooltip content="Open in full tab (Ctrl+F)" position="bottom">
+              <button
+                onClick={openFullTab}
+                className="p-1.5 rounded-md border bg-surface-raised border-border text-gray-400 hover:text-gray-200 transition-colors cursor-pointer flex items-center gap-1 text-[11px] outline-none focus:outline-none"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <kbd className="px-1 py-0.2 text-[9px] font-mono bg-background/80 border border-border rounded text-gray-400">Ctrl+F</kbd>
+              </button>
+            </Tooltip>
           )}
-          <button
-            onClick={() => setActiveTab(activeTab === 'settings' ? 'active' : 'settings')}
-            className={`p-1.5 rounded-md border transition-colors ${
-              activeTab === 'settings'
-                ? 'bg-accent/20 border-accent text-accent'
-                : 'bg-surface-raised border-border text-gray-400 hover:text-gray-200'
-            }`}
-            title="Settings"
-          >
-            <SettingsIcon className="w-4 h-4" />
-          </button>
+          <Tooltip content="Settings (Ctrl+,)" position="bottom">
+            <button
+              onClick={(e) => handleTabChange(activeTab === 'settings' ? 'active' : 'settings', e)}
+              className={`p-1.5 rounded-md border transition-colors cursor-pointer flex items-center gap-1 text-[11px] outline-none focus:outline-none ${
+                activeTab === 'settings'
+                  ? 'bg-accent/20 border-accent text-accent'
+                  : 'bg-surface-raised border-border text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              <SettingsIcon className="w-4 h-4" />
+              <kbd className="px-1 py-0.2 text-[9px] font-mono bg-background/80 border border-border rounded text-gray-400">Ctrl+,</kbd>
+            </button>
+          </Tooltip>
         </div>
       </header>
 
       {/* Tab Bar */}
       {activeTab !== 'settings' && (
-        <nav className="flex items-center border-b border-border bg-surface/80 p-1 shrink-0">
+        <nav className="flex items-center border-b border-border bg-surface/80 p-1 shrink-0 relative z-20">
           <button
-            onClick={() => setActiveTab('active')}
-            className={`flex-1 py-1.5 flex items-center justify-center gap-1.5 text-[11px] font-semibold rounded-md transition-all ${
+            onClick={(e) => handleTabChange('active', e)}
+            className={`flex-1 py-1.5 flex items-center justify-center gap-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer outline-none focus:outline-none ${
               activeTab === 'active'
                 ? 'bg-surface-raised text-accent border border-border shadow-sm'
                 : 'text-gray-400 hover:text-gray-200'
             }`}
           >
             <Zap className="w-3.5 h-3.5" />
-            <span>Active</span>
-            {isActive && <div className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />}
+            <span>Status</span>
+            <kbd className="px-1 py-0.2 text-[9px] font-mono bg-background/50 border border-border/60 rounded text-gray-400/80">Alt+1</kbd>
           </button>
 
           <button
-            onClick={() => setActiveTab('scanner')}
-            className={`flex-1 py-1.5 flex items-center justify-center gap-1.5 text-[11px] font-semibold rounded-md transition-all ${
+            onClick={(e) => handleTabChange('scanner', e)}
+            className={`flex-1 py-1.5 flex items-center justify-center gap-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer outline-none focus:outline-none ${
               activeTab === 'scanner'
                 ? 'bg-surface-raised text-accent border border-border shadow-sm'
                 : 'text-gray-400 hover:text-gray-200'
@@ -80,11 +123,12 @@ export function App() {
           >
             <ScanSearch className="w-3.5 h-3.5" />
             <span>Scan</span>
+            <kbd className="px-1 py-0.2 text-[9px] font-mono bg-background/50 border border-border/60 rounded text-gray-400/80">Alt+2</kbd>
           </button>
 
           <button
-            onClick={() => setActiveTab('library')}
-            className={`flex-1 py-1.5 flex items-center justify-center gap-1.5 text-[11px] font-semibold rounded-md transition-all ${
+            onClick={(e) => handleTabChange('library', e)}
+            className={`flex-1 py-1.5 flex items-center justify-center gap-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer outline-none focus:outline-none ${
               activeTab === 'library'
                 ? 'bg-surface-raised text-accent border border-border shadow-sm'
                 : 'text-gray-400 hover:text-gray-200'
@@ -92,6 +136,7 @@ export function App() {
           >
             <Library className="w-3.5 h-3.5" />
             <span>Library</span>
+            <kbd className="px-1 py-0.2 text-[9px] font-mono bg-background/50 border border-border/60 rounded text-gray-400/80">Alt+3</kbd>
           </button>
         </nav>
       )}

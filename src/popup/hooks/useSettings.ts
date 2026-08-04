@@ -1,51 +1,35 @@
 import { useState, useEffect } from 'react';
-import { THEME_TOKENS } from '../../shared/themeTokens';
+import { YoinkSettings } from '../../shared/types';
+import { DEFAULT_SETTINGS } from '../../shared/constants';
 
-interface Settings {
-  subfolderName: string;
-  saveAsMode: 'default' | 'ask';
-  formatConversion: 'keep' | 'png' | 'jpg';
-  includeAltInFilename: boolean;
-  highlightColor: string;
-  showNotifications: boolean;
-  playSoundEffect: boolean;
-  autoDeactivateAfter: number | null;
-  domainBlacklist: string[];
-  minFileSize: number;
-  preferredVideoFormat: 'mp4' | 'webm';
+function applyTheme(themeMode: 'dark' | 'light' | 'system') {
+  let activeTheme = themeMode;
+  if (themeMode === 'system') {
+    activeTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', activeTheme);
 }
 
-const DEFAULT_SETTINGS: Settings = {
-  subfolderName: 'Yoink',
-  saveAsMode: 'default',
-  formatConversion: 'keep',
-  includeAltInFilename: true,
-  highlightColor: THEME_TOKENS.accent,
-  showNotifications: true,
-  playSoundEffect: true,
-  autoDeactivateAfter: null,
-  domainBlacklist: [],
-  minFileSize: 0,
-  preferredVideoFormat: 'mp4',
-};
-
 export function useSettings() {
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<YoinkSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     chrome.storage.local.get(['yoink_settings'], (result) => {
-      if (result.yoink_settings) {
-        setSettings({ ...DEFAULT_SETTINGS, ...result.yoink_settings });
-      }
+      const merged = { ...DEFAULT_SETTINGS, ...(result.yoink_settings || {}) };
+      setSettings(merged);
+      applyTheme(merged.themeMode || 'dark');
       setLoading(false);
     });
   }, []);
 
-  const updateSettings = (partial: Partial<Settings>) => {
+  const updateSettings = (partial: Partial<YoinkSettings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...partial };
       chrome.storage.local.set({ yoink_settings: next });
+      if (partial.themeMode) {
+        applyTheme(partial.themeMode);
+      }
       return next;
     });
   };

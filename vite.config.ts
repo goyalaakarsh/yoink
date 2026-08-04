@@ -9,6 +9,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         popup: 'src/popup/index.html',
+        fulltab: 'src/fulltab/index.html',
       },
     },
   },
