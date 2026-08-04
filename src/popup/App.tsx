@@ -4,12 +4,14 @@ import { ActiveView } from './components/ActiveView';
 import { LibraryView } from './components/LibraryView';
 import { ScannerView } from './components/ScannerView';
 import { SettingsView } from './components/SettingsView';
+import { CommandPalette } from './components/CommandPalette';
 import { Toast } from './components/Toast';
 import { Tooltip } from './components/Tooltip';
-import { Zap, Library, Settings as SettingsIcon, ScanSearch, Maximize2 } from 'lucide-react';
+import { Zap, Library, Settings as SettingsIcon, ScanSearch, Maximize2, Command as CommandIcon } from 'lucide-react';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'active' | 'library' | 'scanner' | 'settings'>('active');
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const { isActive, downloadsToday, isRestrictedTab, toggleYoink } = useActiveTab();
 
@@ -31,10 +33,30 @@ export function App() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const targetTag = (e.target as HTMLElement)?.tagName?.toLowerCase();
-      if (targetTag === 'input' || targetTag === 'textarea') {
-        if (e.key === 'Escape') {
-          (e.target as HTMLElement).blur();
+      const isInput = targetTag === 'input' || targetTag === 'textarea';
+
+      // Global Esc key handler: Close palette or go back from settings
+      if (e.key === 'Escape') {
+        if (isPaletteOpen) {
+          setIsPaletteOpen(false);
+          return;
         }
+        if (activeTab === 'settings') {
+          setActiveTab('active');
+          return;
+        }
+        if (isInput) {
+          (e.target as HTMLElement).blur();
+          return;
+        }
+      }
+
+      if (isInput) return;
+
+      // Command Palette Triggers: '?' or 'Ctrl+Shift+P' or 'Cmd+Shift+P'
+      if (e.key === '?' || (e.shiftKey && e.key === '/') || ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'p')) {
+        e.preventDefault();
+        setIsPaletteOpen((prev) => !prev);
         return;
       }
 
@@ -58,7 +80,7 @@ export function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isPaletteOpen, activeTab]);
 
   return (
     <div className="w-[400px] h-[560px] bg-background text-gray-100 flex flex-col overflow-hidden relative font-sans select-none">
@@ -81,6 +103,21 @@ export function App() {
               </button>
             </Tooltip>
           )}
+
+          <Tooltip content="Command Palette (?)" position="bottom">
+            <button
+              onClick={() => setIsPaletteOpen(true)}
+              className={`p-1.5 rounded-md border transition-colors cursor-pointer flex items-center gap-1 text-[11px] outline-none focus:outline-none ${
+                isPaletteOpen
+                  ? 'bg-accent/20 border-accent text-accent'
+                  : 'bg-surface-raised border-border text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              <CommandIcon className="w-4 h-4" />
+              <kbd className="px-1 py-0.2 text-[9px] font-mono bg-background/80 border border-border rounded text-gray-400">?</kbd>
+            </button>
+          </Tooltip>
+
           <Tooltip content="Settings (Ctrl+,)" position="bottom">
             <button
               onClick={(e) => handleTabChange(activeTab === 'settings' ? 'active' : 'settings', e)}
@@ -161,6 +198,15 @@ export function App() {
           <SettingsView onBack={() => setActiveTab('active')} onShowToast={showToast} />
         )}
       </main>
+
+      {/* Command Palette Overlay */}
+      <CommandPalette
+        isOpen={isPaletteOpen}
+        onClose={() => setIsPaletteOpen(false)}
+        onNavigate={(tab) => setActiveTab(tab)}
+        onOpenFullTab={openFullTab}
+        onToggleYoink={toggleYoink}
+      />
 
       {/* Toast */}
       {toastMessage && <Toast message={toastMessage} onClose={() => setToastMessage(null)} />}
