@@ -39,38 +39,42 @@ export function initOverlay(): void {
       background-color: ${THEME_TOKENS.accentMuted};
       box-shadow: 0 0 20px ${THEME_TOKENS.accentGlow}, inset 0 0 15px rgba(220, 38, 38, 0.15);
       border-radius: 6px;
-      transition: top 90ms cubic-bezier(0.16, 1, 0.3, 1),
-                  left 90ms cubic-bezier(0.16, 1, 0.3, 1),
-                  width 90ms cubic-bezier(0.16, 1, 0.3, 1),
-                  height 90ms cubic-bezier(0.16, 1, 0.3, 1),
-                  opacity 100ms ease,
-                  background-color 100ms ease,
-                  transform 100ms ease;
+      transition: top 60ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                  left 60ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                  width 60ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                  height 60ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                  opacity 80ms ease-out,
+                  background-color 120ms ease,
+                  border-color 120ms ease,
+                  box-shadow 120ms ease;
       display: none;
       opacity: 0;
       box-sizing: border-box;
+      will-change: top, left, width, height;
     `;
 
     labelEl = document.createElement('div');
     labelEl.style.cssText = `
       position: absolute;
-      top: 8px;
-      right: 8px;
-      background: ${THEME_TOKENS.surfaceOverlay};
+      bottom: 4px;
+      left: 4px;
+      background: rgba(0, 0, 0, 0.6);
       color: ${THEME_TOKENS.accent};
-      border: 1px solid ${THEME_TOKENS.accent};
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
       display: flex;
       align-items: center;
       justify-content: center;
-      backdrop-filter: blur(8px);
       user-select: none;
+      opacity: 0.8;
     `;
     labelEl.innerHTML = `
-      <img src="${chrome.runtime.getURL('yoink-logo-transparent-bg.png')}" style="width: 14px; height: 14px; object-fit: contain;" />
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
     `;
     overlayEl.appendChild(labelEl);
 
@@ -86,21 +90,75 @@ export function updateOverlay(detected: DetectedImage | null, highlightColor = T
     return;
   }
 
+  const isNewTarget = activeTarget !== detected.element;
   activeTarget = detected.element;
   const rect = activeTarget.getBoundingClientRect();
   const scrollX = window.scrollX || window.pageXOffset;
   const scrollY = window.scrollY || window.pageYOffset;
 
-  overlayEl.style.top = `${rect.top + scrollY}px`;
-  overlayEl.style.left = `${rect.left + scrollX}px`;
-  overlayEl.style.width = `${rect.width}px`;
-  overlayEl.style.height = `${rect.height}px`;
+  // Mirror exact computed border radius from target element
+  const style = window.getComputedStyle(activeTarget);
+  const borderRadius = style.borderRadius && style.borderRadius !== '0px' ? style.borderRadius : '6px';
+  overlayEl.style.borderRadius = borderRadius;
+
+  // Adaptive label badge for tiny icons / elements
+  if (labelEl) {
+    const isTiny = rect.width < 36 || rect.height < 36;
+    if (isTiny) {
+      labelEl.style.width = '14px';
+      labelEl.style.height = '14px';
+      labelEl.style.bottom = '2px';
+      labelEl.style.left = '2px';
+      labelEl.style.borderRadius = '3px';
+      labelEl.innerHTML = `
+        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+      `;
+    } else {
+      labelEl.style.width = '20px';
+      labelEl.style.height = '20px';
+      labelEl.style.bottom = '4px';
+      labelEl.style.left = '4px';
+      labelEl.style.borderRadius = '4px';
+      labelEl.innerHTML = `
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+      `;
+    }
+  }
+
+  if (isNewTarget && overlayEl.style.display !== 'none' && overlayEl.style.opacity === '1') {
+    overlayEl.style.transition = 'none';
+    overlayEl.style.opacity = '0.4';
+    requestAnimationFrame(() => {
+      if (!overlayEl) return;
+      overlayEl.style.transition = '';
+      overlayEl.style.top = `${rect.top + scrollY}px`;
+      overlayEl.style.left = `${rect.left + scrollX}px`;
+      overlayEl.style.width = `${rect.width}px`;
+      overlayEl.style.height = `${rect.height}px`;
+      requestAnimationFrame(() => {
+        if (overlayEl) overlayEl.style.opacity = '1';
+      });
+    });
+  } else {
+    overlayEl.style.top = `${rect.top + scrollY}px`;
+    overlayEl.style.left = `${rect.left + scrollX}px`;
+    overlayEl.style.width = `${rect.width}px`;
+    overlayEl.style.height = `${rect.height}px`;
+  }
+
   overlayEl.style.borderColor = highlightColor;
   overlayEl.style.backgroundColor = `${highlightColor}18`;
   overlayEl.style.boxShadow = `0 0 20px ${highlightColor}45, inset 0 0 15px ${highlightColor}20`;
 
   if (labelEl) {
-    labelEl.style.borderColor = highlightColor;
     labelEl.style.color = highlightColor;
   }
 

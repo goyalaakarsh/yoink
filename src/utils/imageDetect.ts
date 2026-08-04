@@ -9,11 +9,37 @@ export interface DetectedImage {
 
 function isVisible(el: Element): boolean {
   const style = window.getComputedStyle(el);
+  if (
+    style.display === 'none' ||
+    style.visibility === 'hidden' ||
+    style.opacity === '0' ||
+    (el as HTMLElement).offsetParent === null
+  ) {
+    return false;
+  }
+
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 2 || rect.height <= 2) return false;
+
+  // Check if element is completely out of viewport
+  if (
+    rect.right < -20 ||
+    rect.left > window.innerWidth + 20 ||
+    rect.bottom < -20 ||
+    rect.top > window.innerHeight + 20
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+function containsPoint(rect: DOMRect, x: number, y: number, padding = 1): boolean {
   return (
-    style.display !== 'none' &&
-    style.visibility !== 'hidden' &&
-    style.opacity !== '0' &&
-    (el as HTMLElement).offsetParent !== null
+    x >= rect.left - padding &&
+    x <= rect.right + padding &&
+    y >= rect.top - padding &&
+    y <= rect.bottom + padding
   );
 }
 
@@ -27,8 +53,41 @@ function extractBgUrl(el: Element): string | null {
   return null;
 }
 
-function isDataUrlVideo(dataUrl: string): boolean {
-  return dataUrl.startsWith('data:video/');
+export function extractVideoUrl(video: HTMLVideoElement): string | null {
+  if (video.currentSrc && !video.currentSrc.startsWith('blob:')) {
+    return video.currentSrc;
+  }
+  if (video.src && !video.src.startsWith('blob:')) {
+    return video.src;
+  }
+
+  // Check <source> elements inside <video>
+  const sources = Array.from(video.querySelectorAll('source'));
+  for (const source of sources) {
+    const src = source.getAttribute('src') || source.src;
+    if (src && !src.startsWith('blob:')) {
+      return src;
+    }
+  }
+
+  // Check data attributes
+  const dataSrc = video.getAttribute('data-src') || video.dataset.src || video.getAttribute('data-video-url');
+  if (dataSrc) return dataSrc;
+
+  // Fallback to blob url or currentSrc if nothing else
+  if (video.currentSrc) return video.currentSrc;
+  if (video.src) return video.src;
+
+  // Fallback to source blob
+  for (const source of sources) {
+    const src = source.getAttribute('src') || source.src;
+    if (src) return src;
+  }
+
+  // Fallback to video poster image if video file cannot be determined
+  if (video.poster) return video.poster;
+
+  return null;
 }
 
 function getVideoDimensions(video: HTMLVideoElement): { width: number; height: number } | null {
@@ -38,106 +97,111 @@ function getVideoDimensions(video: HTMLVideoElement): { width: number; height: n
   return null;
 }
 
-function findVideoInAncestors(el: HTMLElement, tolerance = 10): HTMLVideoElement | null {
-  let current: HTMLElement | null = el;
-  for (let i = 0; i < 4 && current; i++) {
-    const videos = current.querySelectorAll('video');
-    for (const video of videos) {
-      if (!video.src && !video.currentSrc) continue;
-      const rect = video.getBoundingClientRect();
-      const elRect = el.getBoundingClientRect();
-      if (
-        Math.abs(rect.left - elRect.left) <= tolerance &&
-        Math.abs(rect.top - elRect.top) <= tolerance &&
-        Math.abs(rect.right - elRect.right) <= tolerance &&
-        Math.abs(rect.bottom - elRect.bottom) <= tolerance
-      ) {
-        return video;
-      }
-    }
-    current = current.parentElement;
+function isTextOrContentElement(el: HTMLElement): boolean {
+  const tag = el.tagName.toLowerCase();
+  if (['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'button', 'input', 'textarea', 'select', 'label'].includes(tag)) {
+    return true;
   }
-  return null;
+  // Check text content length if element has no media children
+  const hasMediaChild = el.querySelector('img, video, svg, canvas') !== null;
+  if (!hasMediaChild && el.textContent && el.textContent.trim().length > 30) {
+    return true;
+  }
+  return false;
 }
 
-function findImgInAncestors(el: HTMLElement, tolerance = 10): HTMLImageElement | null {
-  let current: HTMLElement | null = el;
-  for (let i = 0; i < 4 && current; i++) {
-    const imgs = current.querySelectorAll('img');
-    for (const img of imgs) {
-      if (!img.src) continue;
-      const rect = img.getBoundingClientRect();
-      const elRect = el.getBoundingClientRect();
-      if (
-        Math.abs(rect.left - elRect.left) <= tolerance &&
-        Math.abs(rect.top - elRect.top) <= tolerance &&
-        Math.abs(rect.right - elRect.right) <= tolerance &&
-        Math.abs(rect.bottom - elRect.bottom) <= tolerance
-      ) {
-        return img;
-      }
-    }
-    current = current.parentElement;
+function isStructuralLayoutContainer(el: HTMLElement, rect: DOMRect): boolean {
+  const tag = el.tagName.toLowerCase();
+  if (['html', 'body', 'main', 'aside', 'nav', 'header', 'footer'].includes(tag)) {
+    return true;
   }
-  return null;
+  // If element takes up more than 70% of viewport width AND height, treat as page wrapper container
+  if (rect.width > window.innerWidth * 0.7 && rect.height > window.innerHeight * 0.7) {
+    return true;
+  }
+  return false;
 }
 
-export function detectImageAtPoint(x: number, y: number, target: HTMLElement): DetectedImage | null {
-  const elements = document.elementsFromPoint(x, y);
+export function detectImageAtPoint(x: number, y: number, target?: HTMLElement): DetectedImage | null {
+  const topEl = document.elementFromPoint(x, y) as HTMLElement | null;
+  if (!topEl) return null;
 
-  for (const el of elements) {
-    if (el.id?.startsWith('yoink-') || (el as HTMLElement)?.closest?.('#yoink-floating-indicator, #yoink-hover-overlay, #yoink-toast-container')) {
-      continue;
+  if (
+    topEl.id?.startsWith('yoink-') ||
+    topEl.closest?.('#yoink-floating-indicator, #yoink-hover-overlay, #yoink-toast-container')
+  ) {
+    return null;
+  }
+
+  const stack = document.elementsFromPoint(x, y);
+
+  for (const el of stack) {
+    const htmlEl = el as HTMLElement;
+    if (!htmlEl || !isVisible(htmlEl)) continue;
+
+    const rect = htmlEl.getBoundingClientRect();
+    if (!containsPoint(rect, x, y)) continue;
+
+    // Stop if we hit an opaque text/content element (e.g. paragraph, description box, button) that has no media children
+    if (isTextOrContentElement(htmlEl)) {
+      return null;
     }
 
-    // Phase A: Direct elements
-    if (el instanceof HTMLImageElement && el.src) {
-      if (!isVisible(el)) continue;
+    // 1. Direct HTMLVideoElement
+    if (htmlEl instanceof HTMLVideoElement) {
+      const videoUrl = extractVideoUrl(htmlEl);
+      if (videoUrl) {
+        const dims = getVideoDimensions(htmlEl);
+        return {
+          element: htmlEl,
+          url: videoUrl,
+          alt: null,
+          width: dims?.width || htmlEl.clientWidth,
+          height: dims?.height || htmlEl.clientHeight,
+          srcType: 'video',
+        };
+      }
+    }
+
+    // 2. Direct HTMLImageElement
+    if (htmlEl instanceof HTMLImageElement && htmlEl.src) {
       return {
-        element: el,
-        url: el.src,
-        alt: el.alt || null,
-        width: el.naturalWidth || el.clientWidth,
-        height: el.naturalHeight || el.clientHeight,
+        element: htmlEl,
+        url: htmlEl.src,
+        alt: htmlEl.alt || null,
+        width: htmlEl.naturalWidth || htmlEl.clientWidth,
+        height: htmlEl.naturalHeight || htmlEl.clientHeight,
         srcType: 'img',
       };
     }
 
-    if (el instanceof HTMLVideoElement && (el.src || el.currentSrc)) {
-      if (!isVisible(el)) continue;
-      const dims = getVideoDimensions(el);
-      return {
-        element: el,
-        url: el.currentSrc || el.src,
-        alt: null,
-        width: dims?.width || el.clientWidth,
-        height: dims?.height || el.clientHeight,
-        srcType: 'video',
-      };
-    }
-
-    if (el instanceof HTMLCanvasElement) {
+    // 3. Direct HTMLCanvasElement
+    if (htmlEl instanceof HTMLCanvasElement) {
       try {
-        const dataUrl = el.toDataURL('image/png');
+        const dataUrl = htmlEl.toDataURL('image/png');
         return {
-          element: el,
+          element: htmlEl,
           url: dataUrl,
           alt: null,
-          width: el.width,
-          height: el.height,
+          width: htmlEl.width || htmlEl.clientWidth,
+          height: htmlEl.height || htmlEl.clientHeight,
           srcType: 'canvas',
         };
       } catch {}
     }
 
-    if (el instanceof SVGElement) {
+    // 4. Direct SVGElement
+    if (htmlEl instanceof SVGElement || htmlEl.tagName?.toLowerCase() === 'svg') {
       try {
+        const svgEl = htmlEl as unknown as SVGElement;
         const serializer = new XMLSerializer();
-        const svgString = serializer.serializeToString(el);
-        const dataUrl = 'data:image/svg+xml;base64,' + btoa(svgString);
-        const rect = el.getBoundingClientRect();
+        let svgString = serializer.serializeToString(svgEl);
+        if (!svgString.includes('xmlns=')) {
+          svgString = svgString.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+        }
+        const dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString);
         return {
-          element: el as unknown as HTMLElement,
+          element: htmlEl,
           url: dataUrl,
           alt: null,
           width: rect.width,
@@ -147,80 +211,58 @@ export function detectImageAtPoint(x: number, y: number, target: HTMLElement): D
       } catch {}
     }
 
-    // Phase B: Container children
-    if (el instanceof HTMLElement) {
-      const childImg = el.querySelector('img');
-      if (childImg?.src && isVisible(childImg)) {
-        const rect = childImg.getBoundingClientRect();
-        const elRect = el.getBoundingClientRect();
-        if (
-          Math.abs(rect.left - elRect.left) <= 5 &&
-          Math.abs(rect.top - elRect.top) <= 5
-        ) {
+    // 5. Click Overlays & Wrappers over Videos (checks descendants within bounding box)
+    const childVideos = Array.from(htmlEl.querySelectorAll('video')) as HTMLVideoElement[];
+    for (const childVideo of childVideos) {
+      if (!isVisible(childVideo)) continue;
+      const vRect = childVideo.getBoundingClientRect();
+      if (containsPoint(vRect, x, y)) {
+        const videoUrl = extractVideoUrl(childVideo);
+        if (videoUrl) {
+          const dims = getVideoDimensions(childVideo);
           return {
-            element: childImg,
-            url: childImg.src,
-            alt: childImg.alt || null,
-            width: childImg.naturalWidth || childImg.clientWidth,
-            height: childImg.naturalHeight || childImg.clientHeight,
-            srcType: 'img',
+            element: childVideo,
+            url: videoUrl,
+            alt: null,
+            width: dims?.width || childVideo.clientWidth,
+            height: dims?.height || childVideo.clientHeight,
+            srcType: 'video',
           };
         }
       }
+    }
 
-      const childVideo = el.querySelector('video');
-      if (childVideo && (childVideo.src || childVideo.currentSrc) && isVisible(childVideo)) {
-        const dims = getVideoDimensions(childVideo);
+    // 6. Click Overlays & Wrappers over Images (checks descendants within bounding box)
+    const childImgs = Array.from(htmlEl.querySelectorAll('img')) as HTMLImageElement[];
+    for (const childImg of childImgs) {
+      if (!childImg.src || !isVisible(childImg)) continue;
+      const imgRect = childImg.getBoundingClientRect();
+      if (containsPoint(imgRect, x, y)) {
         return {
-          element: childVideo,
-          url: childVideo.currentSrc || childVideo.src,
-          alt: null,
-          width: dims?.width || childVideo.clientWidth,
-          height: dims?.height || childVideo.clientHeight,
-          srcType: 'video',
+          element: childImg,
+          url: childImg.src,
+          alt: childImg.alt || null,
+          width: childImg.naturalWidth || childImg.clientWidth,
+          height: childImg.naturalHeight || childImg.clientHeight,
+          srcType: 'img',
         };
       }
     }
 
-    // Phase C: Ancestor search for img/video
-    const ancestorVideo = findVideoInAncestors(el as HTMLElement);
-    if (ancestorVideo) {
-      const dims = getVideoDimensions(ancestorVideo);
-      return {
-        element: ancestorVideo,
-        url: ancestorVideo.currentSrc || ancestorVideo.src,
-        alt: null,
-        width: dims?.width || ancestorVideo.clientWidth,
-        height: dims?.height || ancestorVideo.clientHeight,
-        srcType: 'video',
-      };
-    }
-
-    const ancestorImg = findImgInAncestors(el as HTMLElement);
-    if (ancestorImg) {
-      return {
-        element: ancestorImg,
-        url: ancestorImg.src,
-        alt: ancestorImg.alt || null,
-        width: ancestorImg.naturalWidth || ancestorImg.clientWidth,
-        height: ancestorImg.naturalHeight || ancestorImg.clientHeight,
-        srcType: 'img',
-      };
-    }
-
-    // Phase D: CSS background images
-    const bgUrl = extractBgUrl(el);
-    if (bgUrl && !bgUrl.startsWith('data:')) {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 20 && rect.height > 20) {
-        return {
-          element: el as HTMLElement,
-          url: bgUrl,
-          alt: null,
-          width: rect.width,
-          height: rect.height,
-          srcType: 'bg',
-        };
+    // 7. CSS Background Image (Allowed for all sizes EXCEPT structural layout containers like <body> or 70%+ viewport wrappers)
+    if (!isStructuralLayoutContainer(htmlEl, rect)) {
+      const bgUrl = extractBgUrl(htmlEl);
+      if (bgUrl && !bgUrl.startsWith('data:')) {
+        if (rect.width >= 16 && rect.height >= 16) {
+          return {
+            element: htmlEl,
+            url: bgUrl,
+            alt: null,
+            width: rect.width,
+            height: rect.height,
+            srcType: 'bg',
+          };
+        }
       }
     }
   }

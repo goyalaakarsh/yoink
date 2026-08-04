@@ -1,4 +1,4 @@
-import { getSettings, addRecordToLibrary, getDailyStats } from '../shared/storage';
+import { getSettings, saveSettings, addRecordToLibrary, getDailyStats } from '../shared/storage';
 import { YoinkMessage, YoinkRecord } from '../shared/types';
 import { generateFilename, extractDomain } from '../utils/filename';
 import { THEME_TOKENS } from '../shared/themeTokens';
@@ -14,12 +14,23 @@ interface PendingDownload {
 
 const pendingYoinks = new Map<number, PendingDownload>();
 
+let activeTabsLoaded = false;
+let activeTabsReadyResolve: () => void = () => {};
+const activeTabsReady = new Promise<void>((resolve) => {
+  activeTabsReadyResolve = resolve;
+});
+
 if (typeof chrome !== 'undefined' && chrome.storage) {
   chrome.storage.local.get(['yoink_active_tabs'], (res) => {
     if (res.yoink_active_tabs && Array.isArray(res.yoink_active_tabs)) {
       res.yoink_active_tabs.forEach((id: number) => activeTabs.add(id));
     }
+    activeTabsLoaded = true;
+    activeTabsReadyResolve();
   });
+} else {
+  activeTabsLoaded = true;
+  activeTabsReadyResolve();
 }
 
 function persistActiveTabs() {
@@ -169,8 +180,19 @@ chrome.downloads.onChanged.addListener(async (delta) => {
       }).catch(() => {});
     }
   } else if (delta.state && delta.state.current === 'interrupted') {
+    const error = delta.error?.current;
+    if (error === 'USER_CANCELED' && pending.tabId && pending.showNotifications) {
+      chrome.tabs.sendMessage(pending.tabId, {
+        type: 'SHOW_TOAST',
+        payload: {
+          title: 'Download Canceled',
+          message: 'Save dialog prompt was closed or canceled',
+          type: 'info',
+        },
+      }).catch(() => {});
+    }
     pendingYoinks.delete(delta.id);
-    console.log('Yoink download cancelled or interrupted:', delta.error?.current);
+    console.log('Yoink download cancelled or interrupted:', error);
   }
 });
 
@@ -181,10 +203,12 @@ chrome.tabs.onActivated.addListener(async (activeInfo) => {
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status === 'complete' && tab.url && !tab.url.startsWith('chrome://')) {
-    if (activeTabs.has(tabId)) {
-      updateBadge(tabId, true);
-      chrome.tabs.sendMessage(tabId, { type: 'ACTIVATE' }).catch(() => {});
-    }
+    activeTabsReady.then(() => {
+      if (activeTabs.has(tabId)) {
+        updateBadge(tabId, true);
+        chrome.tabs.sendMessage(tabId, { type: 'ACTIVATE' }).catch(() => {});
+      }
+    });
   }
 });
 
@@ -254,10 +278,12 @@ chrome.runtime.onMessage.addListener((message: YoinkMessage, sender, sendRespons
   }
 
   if (message.type === 'GET_STATE') {
-    getTabId().then((tabId) => {
-      const isActive = tabId ? activeTabs.has(tabId) : false;
-      getDailyStats().then((stats) => {
-        sendResponse({ active: isActive, downloadsTodayCount: stats.count });
+    activeTabsReady.then(() => {
+      getTabId().then((tabId) => {
+        const isActive = tabId ? activeTabs.has(tabId) : false;
+        getDailyStats().then((stats) => {
+          sendResponse({ active: isActive, downloadsTodayCount: stats.count });
+        });
       });
     });
     return true;

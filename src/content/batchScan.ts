@@ -14,6 +14,38 @@ export function scanPageForMedia(): ScannedMedia[] {
     }
   }
 
+  function normalizeForDedup(url: string): string {
+    try {
+      const u = new URL(url);
+      const host = u.hostname;
+      let path = u.pathname;
+
+      // Pinterest CDN size variants: /236x/, /564x/, /736x/, /originals/
+      if (host.includes('pinimg.com')) {
+        path = path.replace(/\/(236x|474x|564x|736x|originals)\//, '/_normalized/');
+      }
+
+      // Cloudinary resize patterns: /w_100,h_100/, /c_scale,w_100/
+      path = path.replace(/\/[a-z]+_\d+(?:,[a-z]+_\d+)*\//, '/_normalized/');
+
+      // Shopify CDN: /widthxheight/
+      path = path.replace(/\/\d+x\d+\//, '/_normalized/');
+
+      // Strip common tracking/cache-bust query params
+      u.searchParams.delete('w');
+      u.searchParams.delete('h');
+      u.searchParams.delete('q');
+      u.searchParams.delete('fit');
+      u.searchParams.delete('auto');
+      u.searchParams.append('_norm', '1');
+
+      u.pathname = path;
+      return u.href;
+    } catch {
+      return url;
+    }
+  }
+
   function addMedia(
     rawUrl: string | null | undefined,
     type: ScannedMedia['type'],
@@ -23,8 +55,9 @@ export function scanPageForMedia(): ScannedMedia[] {
     if (!rawUrl) return;
     const absUrl = resolveUrl(rawUrl);
     if (!absUrl) return;
-    if (seen.has(absUrl)) return;
-    seen.add(absUrl);
+    const dedupKey = normalizeForDedup(absUrl);
+    if (seen.has(dedupKey)) return;
+    seen.add(dedupKey);
 
     let width: number | null = null;
     let height: number | null = null;

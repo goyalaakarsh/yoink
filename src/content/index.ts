@@ -19,13 +19,16 @@ function init() {
 function activate() {
   if (isYoinkActive) return;
   isYoinkActive = true;
-  showIndicator();
+  showIndicator(() => {
+    chrome.runtime.sendMessage({ type: 'DEACTIVATE' });
+  });
   attachListeners();
 }
 
 function deactivate() {
   if (!isYoinkActive) return;
   isYoinkActive = false;
+  currentDetected = null;
   hideIndicator();
   hideOverlay();
   detachListeners();
@@ -46,6 +49,9 @@ function handleMouseMove(e: MouseEvent) {
       target.closest('#yoink-hover-overlay') ||
       target.closest('#yoink-toast-container')
     ) {
+      currentDetected = null;
+      hideOverlay();
+      document.body.style.cursor = '';
       return;
     }
 
@@ -62,7 +68,14 @@ function handleMouseMove(e: MouseEvent) {
   });
 }
 
-function handleClick(e: MouseEvent) {
+function handleMouseLeave() {
+  if (!isYoinkActive) return;
+  currentDetected = null;
+  hideOverlay();
+  document.body.style.cursor = '';
+}
+
+async function handleClick(e: MouseEvent) {
   if (!isYoinkActive) return;
 
   const target = e.target as HTMLElement;
@@ -84,8 +97,26 @@ function handleClick(e: MouseEvent) {
 
     triggerPulse();
 
+    let finalUrl = detected.url;
+
+    // Handle page-scoped blob: URLs
+    if (finalUrl.startsWith('blob:')) {
+      try {
+        const response = await fetch(finalUrl);
+        const blob = await response.blob();
+        finalUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      } catch (err) {
+        console.warn('Yoink: Blob url conversion failed, attempting raw url:', err);
+      }
+    }
+
     const payload = {
-      url: detected.url,
+      url: finalUrl,
       pageUrl: window.location.href,
       alt: detected.alt,
       width: detected.width,
@@ -101,19 +132,26 @@ function handleClick(e: MouseEvent) {
 }
 
 function handleScroll() {
-  if (isYoinkActive && currentDetected) {
-    updateOverlay(currentDetected);
+  if (isYoinkActive) {
+    if (currentDetected && currentDetected.element && document.contains(currentDetected.element)) {
+      updateOverlay(currentDetected);
+    } else {
+      currentDetected = null;
+      hideOverlay();
+    }
   }
 }
 
 function attachListeners() {
   window.addEventListener('mousemove', handleMouseMove, { passive: true });
+  document.addEventListener('mouseleave', handleMouseLeave, { passive: true });
   window.addEventListener('click', handleClick, { capture: true });
   window.addEventListener('scroll', handleScroll, { passive: true });
 }
 
 function detachListeners() {
   window.removeEventListener('mousemove', handleMouseMove);
+  document.removeEventListener('mouseleave', handleMouseLeave);
   window.removeEventListener('click', handleClick, { capture: true });
   window.removeEventListener('scroll', handleScroll);
   document.body.style.cursor = '';
