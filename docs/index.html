@@ -1,192 +1,225 @@
-<!DOCTYPE html>
-<html lang="en" class="h-full w-full">
+<!doctype html>
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Yoink | One-click media downloader</title>
-    <meta name="description" content="Hyper-minimal Chrome extension for one-click image and video downloading." />
-    
-    <link rel="icon" type="image/png" href="yoink-logo-transparent-bg.png" />
-    
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <title>Yoink - one-click media downloader</title>
+    <link rel="icon" type="image/png" href="logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <style>
-      :root {
-        --color-bg: #08080a;
-        --color-surface: #121215;
-        --color-border: rgba(255, 255, 255, 0.08);
-        --color-accent: #dc2626;
-      }
+      *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
       html, body {
-        width: 100vw;
-        height: 100vh;
-        margin: 0;
-        padding: 0;
+        height: 100%;
         overflow: hidden;
-        background-color: var(--color-bg);
-        user-select: none;
+        background: #0c0d0c;
+        color: #edf1ed;
+        font-family: "Instrument Sans", system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
       }
+      body {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100dvh;
+        padding: 24px;
+      }
+      .bg-grid {
+        position: fixed;
+        inset: 0;
+        background-image:
+          linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
+        background-size: 44px 44px;
+        mask-image: radial-gradient(circle at 50% 45%, black 10%, transparent 72%);
+        -webkit-mask-image: radial-gradient(circle at 50% 45%, black 10%, transparent 72%);
+        pointer-events: none;
+      }
+      .bg-glow {
+        position: fixed;
+        top: 32%;
+        left: 50%;
+        width: 520px;
+        height: 520px;
+        transform: translate(-50%, -50%);
+        background: radial-gradient(circle, rgba(220,38,38,0.18) 0%, rgba(220,38,38,0.03) 42%, transparent 70%);
+        filter: blur(28px);
+        pointer-events: none;
+      }
+      .card {
+        position: relative;
+        z-index: 1;
+        max-width: 500px;
+        width: 100%;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .logo-shell {
+        width: 84px;
+        height: 84px;
+        border-radius: 24px;
+        padding: 12px;
+        background: linear-gradient(160deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02));
+        border: 1px solid rgba(220,38,38,0.32);
+        box-shadow:
+          0 20px 50px rgba(0,0,0,0.55),
+          0 0 0 1px rgba(255,255,255,0.04) inset,
+          0 0 40px rgba(220,38,38,0.16);
+        margin-bottom: 22px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .logo-shell img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        font-weight: 500;
+        color: #9aa29a;
+        padding: 4px 11px;
+        border-radius: 999px;
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.08);
+        margin-bottom: 16px;
+        letter-spacing: 0.01em;
+      }
+      .badge-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: #ef4444;
+        box-shadow: 0 0 8px #ef4444;
+      }
+      h1 {
+        font-size: 36px;
+        font-weight: 700;
+        letter-spacing: -0.035em;
+        line-height: 1.08;
+        margin-bottom: 10px;
+      }
+      .tagline {
+        font-size: 15px;
+        font-weight: 500;
+        color: #ef4444;
+        letter-spacing: -0.01em;
+        margin-bottom: 12px;
+      }
+      .desc {
+        font-size: 14px;
+        line-height: 1.62;
+        color: #8f968f;
+        max-width: 420px;
+        margin-bottom: 28px;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 22px;
+        border-radius: 10px;
+        font-size: 13.5px;
+        font-weight: 600;
+        text-decoration: none;
+        letter-spacing: -0.01em;
+        transition: transform 0.15s ease, opacity 0.15s ease, background 0.15s ease;
+      }
+      .btn:hover { transform: translateY(-1px); }
+      .btn-primary {
+        background: #ef4444;
+        color: #0b0c0b;
+        box-shadow: 0 8px 24px rgba(220,38,38,0.28);
+      }
+      .btn-primary:hover { opacity: 0.92; }
+      .btn-secondary {
+        background: rgba(255,255,255,0.04);
+        color: #edf1ed;
+        border: 1px solid rgba(255,255,255,0.1);
+      }
+      .btn-secondary:hover { background: rgba(255,255,255,0.08); }
+      .pills {
+        display: flex;
+        gap: 7px;
+        margin-top: 28px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .pill {
+        font-size: 11px;
+        font-weight: 500;
+        padding: 5px 11px;
+        background: rgba(255,255,255,0.025);
+        border: 1px solid rgba(255,255,255,0.07);
+        border-radius: 999px;
+        color: #8f968f;
+      }
+      .footer {
+        position: fixed;
+        bottom: 20px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-size: 11.5px;
+        color: #5b625b;
+      }
+      .footer a {
+        color: #9aa29a;
+        text-decoration: none;
+        border-bottom: 1px solid rgba(255,255,255,0.14);
+        padding-bottom: 1px;
+      }
+      .footer a:hover { color: #edf1ed; }
     </style>
-    <script>
-      tailwind.config = {
-        theme: {
-          extend: {
-            colors: {
-              background: 'var(--color-bg)',
-              surface: 'var(--color-surface)',
-              border: 'var(--color-border)',
-              accent: 'var(--color-accent)',
-            },
-            fontFamily: {
-              sans: ['Inter', 'sans-serif'],
-              mono: ['JetBrains Mono', 'monospace'],
-            },
-          },
-        },
-      }
-    </script>
   </head>
-  <body class="bg-background text-neutral-100 font-sans antialiased flex flex-col justify-between h-screen w-screen p-5 sm:p-8 relative overflow-hidden">
-    
-    <!-- Header -->
-    <header class="flex items-center justify-between max-w-3xl mx-auto w-full shrink-0">
-      <div class="flex items-center gap-2.5">
-        <img 
-          src="yoink-logo-transparent-bg.png" 
-          alt="Yoink" 
-          class="w-6 h-6 object-contain"
-          onerror="this.onerror=null; this.src='public/yoink-logo-transparent-bg.png';"
-        />
-        <span class="font-extrabold text-sm tracking-tight text-white">Yoink</span>
+  <body>
+    <div class="bg-grid"></div>
+    <div class="bg-glow"></div>
+    <main class="card">
+      <div class="logo-shell">
+        <img src="logo.png" alt="Yoink logo" />
       </div>
-
-      <a 
-        href="https://github.com/goyalaakarsh/yoink" 
-        target="_blank" 
-        rel="noreferrer"
-        class="text-xs text-neutral-400 hover:text-white transition-colors flex items-center gap-1.5"
-      >
-        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
-        <span>GitHub</span>
-      </a>
-    </header>
-
-    <!-- Center Hero -->
-    <main class="my-auto flex flex-col items-center text-center max-w-xl mx-auto w-full gap-4">
-      
-      <!-- Minimal App Logo -->
-      <div class="w-14 h-14 sm:w-16 sm:h-16">
-        <img 
-          src="yoink-logo-transparent-bg.png" 
-          alt="Yoink Logo" 
-          class="w-full h-full object-contain drop-shadow"
-          onerror="this.onerror=null; this.src='public/yoink-logo-transparent-bg.png';"
-        />
+      <div class="badge">
+        <span class="badge-dot"></span>
+        <span>Chrome Extension · Manifest V3 · Local-first</span>
       </div>
-
-      <!-- Text Content -->
-      <div class="flex flex-col gap-1.5">
-        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-          Click any image or video.<br />
-          <span class="text-red-500">Yoink it instantly.</span>
-        </h1>
-        <p class="text-xs text-neutral-400 max-w-md mx-auto leading-relaxed">
-          Ultra-minimal Chrome extension to capture, auto-name, and organize web media to your local library.
-        </p>
-      </div>
-
-      <!-- Action Buttons -->
-      <div class="flex items-center gap-3">
-        <a 
-          href="https://github.com/goyalaakarsh/yoink/archive/refs/heads/main.zip" 
-          target="_blank"
-          class="px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-semibold rounded-lg text-xs transition-colors flex items-center gap-2 shadow-md cursor-pointer"
-        >
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span>Download Extension (ZIP)</span>
+      <h1>Yoink</h1>
+      <p class="tagline">one-click media downloader.</p>
+      <p class="desc">Hover over any image or video and save it instantly with smart auto-naming, subfolder routing, and a searchable local gallery.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/goyalaakarsh/yoink/releases/latest">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Download Extension
         </a>
-
-        <a 
-          href="https://github.com/goyalaakarsh/yoink" 
-          target="_blank"
-          class="px-3.5 py-2 bg-surface hover:bg-neutral-800 border border-border text-neutral-300 font-medium rounded-lg text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-        >
-          <svg class="w-3.5 h-3.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-          <span>GitHub Repo</span>
+        <a class="btn btn-secondary" href="https://github.com/goyalaakarsh/yoink">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
+          View Source
         </a>
       </div>
-
-      <!-- Minimal 3-Step Setup Guide -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full mt-2 text-left">
-        <div class="p-2.5 rounded-xl bg-surface border border-border flex flex-col gap-1">
-          <div class="flex items-center gap-1.5">
-            <span class="w-4 h-4 rounded-full bg-red-950 text-red-400 border border-red-500/40 font-mono text-[9px] font-bold flex items-center justify-center shrink-0">1</span>
-            <span class="text-[11px] font-semibold text-white">Download & Extract</span>
-          </div>
-          <p class="text-[10px] text-neutral-400 leading-snug">
-            Download the extension ZIP file and extract it to a folder on your computer.
-          </p>
-        </div>
-
-        <div class="p-2.5 rounded-xl bg-surface border border-border flex flex-col gap-1">
-          <div class="flex items-center gap-1.5">
-            <span class="w-4 h-4 rounded-full bg-red-950 text-red-400 border border-red-500/40 font-mono text-[9px] font-bold flex items-center justify-center shrink-0">2</span>
-            <span class="text-[11px] font-semibold text-white">Developer Mode</span>
-          </div>
-          <p class="text-[10px] text-neutral-400 leading-snug">
-            Open <code class="px-1 py-0.2 rounded bg-neutral-900 border border-neutral-800 text-red-300 font-mono text-[9px]">chrome://extensions</code> & toggle <b>Developer mode</b> ON.
-          </p>
-        </div>
-
-        <div class="p-2.5 rounded-xl bg-surface border border-border flex flex-col gap-1">
-          <div class="flex items-center gap-1.5">
-            <span class="w-4 h-4 rounded-full bg-red-950 text-red-400 border border-red-500/40 font-mono text-[9px] font-bold flex items-center justify-center shrink-0">3</span>
-            <span class="text-[11px] font-semibold text-white">Load Unpacked</span>
-          </div>
-          <p class="text-[10px] text-neutral-400 leading-snug">
-            Click <b>Load unpacked</b>, select the extension folder, and start yoinking!
-          </p>
-        </div>
-      </div>
-
-      <!-- Feature Badges -->
-      <div class="flex flex-wrap items-center justify-center gap-1.5 text-[10px] text-neutral-400">
-        <span class="px-2 py-0.5 rounded bg-surface border border-border flex items-center gap-1">
-          <svg class="w-3 h-3 text-red-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-          Instant Hover Overlay
-        </span>
-        <span class="px-2 py-0.5 rounded bg-surface border border-border flex items-center gap-1">
-          <svg class="w-3 h-3 text-neutral-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-          Videos & Images
-        </span>
-        <span class="px-2 py-0.5 rounded bg-surface border border-border flex items-center gap-1">
-          <svg class="w-3 h-3 text-neutral-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
-          Auto Subfolders
-        </span>
-        <span class="px-2 py-0.5 rounded bg-surface border border-border flex items-center gap-1">
-          <kbd class="px-1 py-0.2 text-[9px] font-mono bg-neutral-900 border border-neutral-700 rounded text-neutral-300">Alt+Y</kbd>
-          Toggle Shortcut
-        </span>
+      <div class="pills">
+        <span class="pill">Auto-Naming</span>
+        <span class="pill">Subfolder Routing</span>
+        <span class="pill">Local Gallery</span>
+        <span class="pill">JSON/CSV Export</span>
       </div>
     </main>
-
-    <!-- Footer -->
-    <footer class="flex items-center justify-center gap-3 max-w-3xl mx-auto w-full text-[11px] text-neutral-500 shrink-0">
-      <a href="https://github.com/goyalaakarsh/yoink" target="_blank" class="hover:text-neutral-300 transition-colors">GitHub Repository</a>
-      <span>&middot;</span>
-      <a href="https://github.com/goyalaakarsh/yoink/blob/main/LICENSE" target="_blank" class="hover:text-neutral-300 transition-colors">MIT License</a>
-      <span>&middot;</span>
-      <a href="https://aakarshgoyal.in" target="_blank" class="text-neutral-400 hover:text-red-400 transition-colors">Aakarsh Goyal</a>
+    <footer class="footer">
+      Part of <a href="https://aakarshgoyal.in/lab">aakarshgoyal.in/lab</a> · Zero tracking, zero cloud
     </footer>
-
   </body>
 </html>
